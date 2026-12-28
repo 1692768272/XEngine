@@ -123,7 +123,7 @@ public sealed class ShaderAssetEditor : AssetImporterEditor
                             {
                                 _inspectedPassIndex = passIdx;
                                 _inspectedStageLabel = $"{name} — {(pass.HasSlang ? "Slang" : "HLSL")}";
-                                _inspectedCode = FormatPassCode(pass, modern: true);
+                                _inspectedCode = TruncateCode(FormatPassCode(pass, modern: true));
                             }).Height(20).Show();
                         }
                         if (pass.HasGlsl)
@@ -132,7 +132,7 @@ public sealed class ShaderAssetEditor : AssetImporterEditor
                             {
                                 _inspectedPassIndex = passIdx;
                                 _inspectedStageLabel = $"{name} — GLSL";
-                                _inspectedCode = FormatPassCode(pass, modern: false);
+                                _inspectedCode = TruncateCode(FormatPassCode(pass, modern: false));
                             }).Height(20).Show();
                         }
                     }
@@ -152,8 +152,7 @@ public sealed class ShaderAssetEditor : AssetImporterEditor
                     _inspectedCode = string.Empty;
                 }).Height(20).Show();
             }
-            using (Origami.BeginReadOnlyScope())
-                Origami.TextArea(paper, $"{id}_code_view", TruncateCode(_inspectedCode), static _ => { }, rows: 12).Show();
+            CodeView.Draw(paper, $"{id}_code_view", _inspectedCode);
         }
 
         if (debug)
