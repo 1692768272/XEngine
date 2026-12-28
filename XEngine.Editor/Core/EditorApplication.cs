@@ -166,6 +166,8 @@ public partial class EditorApplication : Game
     private bool _isUnloadingPlayScene;
     private readonly EditorPlayViewState _playViewState = new();
     private TimeData? _savedEditorTime;
+    private System.Threading.SynchronizationContext? _savedEditorSyncContext;
+    private bool _restoreEditorSyncContext;
 
 
     public override void InitializeWindow(string title, int width, int height)
@@ -2485,6 +2487,7 @@ public partial class EditorApplication : Game
         // 2. Play-mode leftovers (normally empty outside play mode; cleared defensively).
         _savedEditorScene = null;
         _savedEditorTime = null;
+        _savedEditorSyncContext = null;
         MenuRegistry.Clear();
 
         // 3. The Echo serializer cache lives in an external package so we can't call OnAssemblyUnload there.
@@ -2492,6 +2495,34 @@ public partial class EditorApplication : Game
 
         // 4. Everything tagged [OnAssemblyUnload]
         ScriptReloadCallbacks.InvokeAssemblyUnload();
+
+        // 5. A SynchronizationContext that script code installed outside play mode. The main thread
+        //    itself holds it, so it pins the script context.
+        if (System.Threading.SynchronizationContext.Current is { } context && context.GetType().IsCollectible)
+            System.Threading.SynchronizationContext.SetSynchronizationContext(null);
+
+        // 6. The hooks above also dropped the Editor.log writer; restore it before the unload result is logged.
+        EditorLog.ResubscribeAfterReload();
+    }
+
+    /// <summary>
+    /// Puts back the main thread's <see cref="System.Threading.SynchronizationContext"/> from before play
+    /// mode. Network and async libraries install their own while the game runs. Left behind, it pins the
+    /// script context, so the next script change restarts the editor instead of hot-reloading, and
+    /// nothing pumps its queue any more, so an editor <c>await</c> posted to it never resumes.
+    /// </summary>
+    /// <remarks>
+    /// Runs on the frame after <see cref="ExitPlayMode"/>, because restoring it there is not enough: a
+    /// stop requested through an editor tool runs inside an async method, and .NET puts the context
+    /// captured at the start of that method back when it returns. The game's own shutdown code is
+    /// undone the same way.
+    /// </remarks>
+    private void RestoreEditorSynchronizationContext()
+    {
+        if (!_restoreEditorSyncContext) return;
+        _restoreEditorSyncContext = false;
+        System.Threading.SynchronizationContext.SetSynchronizationContext(_savedEditorSyncContext);
+        _savedEditorSyncContext = null;
     }
 
     private void ReleasePaperRetainedCallbacks()
@@ -3240,6 +3271,8 @@ public partial class EditorApplication : Game
 
         // Push fresh play-mode time (game code sees Time.TimeSinceStartup = 0)
         _savedEditorTime = Runtime.Time.CurrentTime;
+        RestoreEditorSynchronizationContext(); // still pending when play restarts within the same frame
+        _savedEditorSyncContext = System.Threading.SynchronizationContext.Current;
         Runtime.Time.TimeStack.Clear();
         Runtime.Time.TimeStack.Push(new TimeData());
 
@@ -3335,6 +3368,9 @@ public partial class EditorApplication : Game
             _savedEditorTime = null;
         }
 
+        // Deferred to the next frame, see RestoreEditorSynchronizationContext.
+        _restoreEditorSyncContext = true;
+
         // Same giant-delta guard on the way out: play session seconds must not land in the next
         // edit-mode frame either.
         ResetDeltaClock();
@@ -3429,6 +3465,7 @@ public partial class EditorApplication : Game
         UpdateIpc();
         Ipc?.Dispatcher.Drain();
         AiServer?.Dispatcher.Drain();
+        RestoreEditorSynchronizationContext();
 
         // Dispatcher handlers can enter/exit Play Mode, which unloads and replaces the scene that
         // Game.SimulationStep captured at the beginning of this frame. Refresh before touching it

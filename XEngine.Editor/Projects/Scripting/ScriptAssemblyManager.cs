@@ -843,7 +843,7 @@ public static class ScriptAssemblyManager
             // script references) has been torn down by the failed reload. Lingering would leave a
             // half-broken, effectively hung editor - exiting is the safer fallback.
             Runtime.Debug.LogError("[ScriptAssemblyManager] Cannot determine editor executable path for restart. Exiting (scene was auto-saved).");
-            Environment.Exit(1);
+            ExitForRestart(1);
             return;
         }
 
@@ -888,11 +888,22 @@ public static class ScriptAssemblyManager
             // Same reasoning as above: the failed reload already destroyed the live state, so keep
             // going and exit rather than strand the user in a broken editor window.
             Runtime.Debug.LogError($"[ScriptAssemblyManager] Failed to restart ({ex.Message}). Exiting; the auto-saved scene can be recovered manually.");
-            Environment.Exit(1);
+            ExitForRestart(1);
             return;
         }
 
-        Environment.Exit(0);
+        ExitForRestart(0);
+    }
+
+    /// <summary>
+    /// Ends this process after the restart hand-over. <see cref="Environment.Exit"/> skips the normal
+    /// shutdown in <see cref="Program"/>, so the session has to be closed here; otherwise the new
+    /// process reports this one as crashed (NativeOrAbruptExit).
+    /// </summary>
+    private static void ExitForRestart(int exitCode)
+    {
+        Program.EndSession(exitCode);
+        Environment.Exit(exitCode);
     }
 
     private static bool TryFindAppBundle(string executablePath, out string? appBundle)

@@ -113,8 +113,11 @@ public static class EditorLog
     /// script reload" after the first successful hot-reload and every later message (including
     /// "Hot-reload successful!") only reached stdout. Same pattern as the Console panel.
     /// </summary>
+    /// <remarks>Also called right after the unload hooks ran, so the unload verdict itself (which
+    /// assemblies are pinned, why the editor restarts) is written too. This writer lives in the
+    /// editor assembly and only keeps text, so it cannot pin the script context.</remarks>
     [OnAssemblyLoad]
-    private static void ResubscribeAfterReload()
+    internal static void ResubscribeAfterReload()
     {
         if (!_initialized) return;
         Debug.OnLog -= OnLog;

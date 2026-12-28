@@ -1363,13 +1363,22 @@ public static class Program
         // runtime tools (McpServerToolType scan) are registered from the first moment.
         editor.Run("XEngine Editor", 1920, 1080);
 
+        EndSession(Environment.ExitCode);
+
+        //Runtime.Window.InternalWindow.WindowState = EditorSettings.Instance.WindowMaximized ? Silk.NET.Windowing.WindowState.Maximized : Silk.NET.Windowing.WindowState.Normal;
+    }
+
+    /// <summary>
+    /// Closes the session bookkeeping on an intended exit. Every path that ends the editor process on
+    /// purpose must call this, otherwise the next launch reports the exit as a crash.
+    /// </summary>
+    internal static void EndSession(int exitCode)
+    {
         Core.BugReport.CrashSessionSentinel.MarkCleanExit();
-        Projects.HubSession.Emit(Projects.HubSession.Closing, new { exitCode = Environment.ExitCode });
+        Projects.HubSession.Emit(Projects.HubSession.Closing, new { exitCode });
 
         // Flush and close the persistent editor log (Unity Editor.log counterpart).
         Core.EditorLog.Shutdown();
-
-        //Runtime.Window.InternalWindow.WindowState = EditorSettings.Instance.WindowMaximized ? Silk.NET.Windowing.WindowState.Maximized : Silk.NET.Windowing.WindowState.Normal;
     }
 
     internal static Runtime.RHI.GraphicsBackend? ResolveSavedGraphicsBackend(
