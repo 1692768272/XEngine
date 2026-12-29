@@ -117,7 +117,9 @@ namespace XEngine.Scribe
         {
             if (!EnablePixelGridRasterization || pixelSize <= 0f || pixelSize > MaxPixelGridFontSize)
                 return 0;
-            return Math.Clamp((int)MathF.Round(pixelSize * 2f), 10, 64);
+            // MaxPixelGridFontSize is the only upper limit. A second fixed cap here would return
+            // glyphs smaller than requested whenever that limit is raised.
+            return Math.Max((int)MathF.Round(pixelSize * 2f), 10);
         }
 
 
