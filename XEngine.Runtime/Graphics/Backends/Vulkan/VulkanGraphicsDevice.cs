@@ -1158,6 +1158,10 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
                 && (_activePresentationSurface != commandBuffer.PresentationSurface || !_frameBegun))
                 throw new InvalidOperationException(
                     "A command buffer presentation target must be the surface active in BeginFrame(surface).");
+            // A minimized window has no swapchain. Commands that still target the screen are drawn to the
+            // 1x1 headless target; beginning a render pass with null handles crashes the process.
+            if (!HasSwapchain && _headlessFramebuffer.Handle == 0)
+                CreateHeadlessRenderTarget();
             if (_frameCmdActive)
             {
                 int timingSlot = BeginGpuCommandTiming(commandBuffer, _frameCmd);
