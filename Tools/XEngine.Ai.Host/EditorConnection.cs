@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.Principal;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using XEngine.Ai.Harness;
@@ -82,11 +84,13 @@ internal sealed class EditorConnection(McpClient client, EditorInstance state) :
             throw new EditorFailure("INSTANCE_MISMATCH", "discovery", "Instance metadata does not match the project or protocol.");
 
         var pipe = new NamedPipeClientStream(".", hint.Endpoint, PipeDirection.InOut,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            OperatingSystem.IsWindows() ? PipeOptions.Asynchronous : PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         McpClient? session = null;
         try
         {
             await pipe.ConnectAsync(1500, ct);
+            if (OperatingSystem.IsWindows() && !OwnedByCurrentUser(pipe))
+                throw new EditorFailure("INSTANCE_MISMATCH", "peer", "The editor pipe belongs to another user.");
             if (PeerPid(pipe) != hint.Pid)
                 throw new EditorFailure("INSTANCE_MISMATCH", "peer", "Unexpected IPC server process.");
             session = await McpClient.CreateAsync(new StreamClientTransport(pipe, pipe),
@@ -108,6 +112,19 @@ internal sealed class EditorConnection(McpClient client, EditorInstance state) :
             if (session != null) await session.DisposeAsync();
             throw;
         }
+    }
+
+    /// <summary>CurrentUserOnly on Windows compares only the default owner of the two tokens. That owner is
+    /// the user itself, or the Administrators group once the process has administrator rights; Git Bash sets it
+    /// back to the user. An editor and a CLI of the same user could therefore never connect. Accept either
+    /// form; the group counts only while this process has administrator rights itself.</summary>
+    [SupportedOSPlatform("windows")]
+    private static bool OwnedByCurrentUser(NamedPipeClientStream pipe)
+    {
+        using var me = WindowsIdentity.GetCurrent();
+        return pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is SecurityIdentifier owner &&
+            (owner == me.User || owner == me.Owner || owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) &&
+                new WindowsPrincipal(me).IsInRole(owner));
     }
 
     private static int PeerPid(NamedPipeClientStream pipe)
