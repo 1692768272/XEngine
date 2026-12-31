@@ -1025,6 +1025,7 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
         // eliminating 2 redundant vkQueueSubmits/frame and measuring true GPU-only execution time.
         if (_frameCmdActive)
         {
+            _translator!.EndFrameRecording(_frameCmd);
             if (_timestampQueryPool.Handle != 0 && _timestampFrameSubmitted[_currentFrame])
             {
                 _vk.CmdWriteTimestamp(_frameCmd, PipelineStageFlags.BottomOfPipeBit, _timestampQueryPool,
@@ -1335,7 +1336,7 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
         BeginOneTimeCommandBuffer(_frameCmd, "vkBeginCommandBuffer(frame)");
         // Fresh recording session: the previous session's uniform arena retires with its frame
         // lists, so the translator must not keep writing into it.
-        _translator?.ResetTransientUniformArena();
+        _translator?.BeginFrameRecording();
         _frameCmdActive = true;
     }
 
@@ -1371,6 +1372,7 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
     /// reopen a fresh recording for the rest of the frame.</summary>
     private void FlushFrameRecordingAndWait()
     {
+        _translator!.EndFrameRecording(_frameCmd);
         _frameCmdActive = false;
         Check(_vk.EndCommandBuffer(_frameCmd), "vkEndCommandBuffer(frame flush)");
 

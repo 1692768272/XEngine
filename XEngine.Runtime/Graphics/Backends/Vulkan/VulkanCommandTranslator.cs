@@ -287,7 +287,7 @@ internal sealed unsafe class VulkanCommandTranslator
         var store = commandBuffer._store;
         var fdScope = commandBuffer._fdScopeKind;
         int pos = 0;
-        _inRenderPass = false;
+        ContinueFramePass(preserveUniformArena);
         _uniformBuffers.Clear();
         _transientUniformBuffers.Clear();
         _textures.Clear();
@@ -309,7 +309,6 @@ internal sealed unsafe class VulkanCommandTranslator
         _hasDirectTextureOverrides = false;
         _hasObjectSamplingOverride = false;
         _materialUniformsDirty = true;
-        _hasPendingCustomClear = false;
         _currentShader = null;
         _currentComputeShader = null;
         GraphicsBuffer? globalUniforms = Rendering.GlobalUniforms.GetBuffer();
@@ -367,15 +366,21 @@ internal sealed unsafe class VulkanCommandTranslator
             _standardLightCookiesDirty = true;
         }
 
+        // Without its own copy of the global uniforms this command buffer draws with the buffer itself.
+        if (_hasDeferredGlobalUniforms && !_hasGlobalUniformsSnapshot)
+            EndRenderPassIfNeeded(vkCmd);
+
         while (pos < stream.Length)
         {
             CommandOpcode op = ReadOpcode(stream, ref pos);
+            if (_passCarriedOver && !StaysInCarriedPass(op))
+                EndRenderPassIfNeeded(vkCmd);
             switch (op)
             {
                 case CommandOpcode.SetRenderTarget:
                 {
-                    EndRenderPassIfNeeded(vkCmd);
                     var fb = (GraphicsFrameBuffer?)objects[ReadU16(stream, ref pos)];
+                    KeepOrEndPass(vkCmd, fb);
                     if (FrameDebugger.NoteLeafGpuOpAndShouldSkip(fdScope)) break;
                     _pendingRenderTarget = fb;
                     _pendingReadTarget = fb;
@@ -383,9 +388,9 @@ internal sealed unsafe class VulkanCommandTranslator
                 }
                 case CommandOpcode.SetRenderTargets:
                 {
-                    EndRenderPassIfNeeded(vkCmd);
                     var draw = (GraphicsFrameBuffer?)objects[ReadU16(stream, ref pos)];
                     var read = (GraphicsFrameBuffer?)objects[ReadU16(stream, ref pos)];
+                    KeepOrEndPass(vkCmd, draw);
                     if (FrameDebugger.NoteLeafGpuOpAndShouldSkip(fdScope)) break;
                     _pendingRenderTarget = draw;
                     _pendingReadTarget = read;
@@ -806,6 +811,9 @@ internal sealed unsafe class VulkanCommandTranslator
                         _uniformBuffers[name] = buffer;
                         if (name == "GlobalUniforms")
                         {
+                            // These draws read the buffer itself, so its new contents cannot wait.
+                            if (_hasDeferredGlobalUniforms)
+                                EndRenderPassIfNeeded(vkCmd);
                             _globalUniformsExplicitlyBound = true;
                             _transientUniformBuffers.Remove(name);
                         }
@@ -1124,16 +1132,22 @@ internal sealed unsafe class VulkanCommandTranslator
                     if (buf != null && buf.Handle != 0 &&
                         _device.Buffers.TryGetValue(buf.Handle, out VkBufferResource? res))
                     {
+                        if (TryDeferGlobalUniforms(buf, dstOffset, blob))
+                            break;
                         // Only a complete overwrite can rename storage without copying its tail.
                         // An offset-zero dirty page is still a partial update. End the pass for
                         // partial transfers; the next draw resumes with attachment load semantics.
-                        if (_inRenderPass && dstOffset == 0 && (ulong)blob.Length >= res.Size)
+                        // New storage costs an allocation, so a carried pass is ended instead. That is
+                        // needed once, however many meshes are uploaded in a row.
+                        if (_inRenderPass && !_passCarriedOver && dstOffset == 0 && (ulong)blob.Length >= res.Size)
                         {
                             ReplaceBufferStorage(buf, res, blob);
                         }
                         else
                         {
-                            EndRenderPassIfNeeded(vkCmd);
+                            // A clear that has not started its pass can stay merged with the next draw.
+                            if (_inRenderPass)
+                                EndRenderPassIfNeeded(vkCmd);
                             UpdateBuffer(vkCmd, buf, res, dstOffset, blob);
                         }
                     }
@@ -1305,7 +1319,150 @@ internal sealed unsafe class VulkanCommandTranslator
             }
         }
 
+        if (_recordsFrame)
+            return;
         EndRenderPassIfNeeded(vkCmd);
+        FlushPendingSwapchainClear(vkCmd);
+    }
+
+    // ─────────────────────── Render passes that span command buffers ───────────────────────
+    //
+    // All command buffers of a frame are recorded into one Vulkan command buffer. Tile-based GPUs read the
+    // whole target into tile memory when a pass begins and write it back when it ends, so a pass per
+    // command buffer moves a full screen of memory for each of them. A pass therefore stays open until
+    // something needs it closed: another target, a command that is not allowed inside a pass, or the end
+    // of the frame. A clear waits for the pass it belongs to, where it costs nothing.
+
+    // This translation records into the frame's command buffer, so the pass may stay open afterwards.
+    private bool _recordsFrame;
+    // The open pass or waiting clear comes from before the last target bind or command buffer start, and
+    // nothing was drawn since. After a draw it is an ordinary pass again: ending it would lose the stencil.
+    private bool _passCarriedOver;
+    private uint _passFramebufferHandle;
+    private bool _hasPendingSwapchainClear;
+    private ClearColorValue _pendingSwapchainClear;
+    // Contents for the global uniform buffer that arrived while a pass was open.
+    private bool _hasDeferredGlobalUniforms;
+    private GraphicsBuffer? _deferredGlobalUniformsBuffer;
+    private readonly byte[] _deferredGlobalUniforms = new byte[Unsafe.SizeOf<Rendering.GlobalUniformsData>()];
+
+    /// <summary>A new Vulkan command buffer starts recording a frame: nothing is open in it.</summary>
+    internal void BeginFrameRecording()
+    {
+        _inRenderPass = false;
+        _hasPendingCustomClear = false;
+        _hasPendingSwapchainClear = false;
+        _hasDeferredGlobalUniforms = false;
+        _passCarriedOver = false;
+        ResetTransientUniformArena();
+    }
+
+    /// <summary>Closes what the frame left open. Must run before its command buffer is ended.</summary>
+    internal void EndFrameRecording(VkCommandBuffer vkCmd)
+    {
+        EndRenderPassIfNeeded(vkCmd);
+        FlushPendingSwapchainClear(vkCmd);
+    }
+
+    private void ContinueFramePass(bool recordsFrame)
+    {
+        _recordsFrame = recordsFrame;
+        if (!recordsFrame)
+        {
+            _inRenderPass = false;
+            _hasPendingCustomClear = false;
+            _hasPendingSwapchainClear = false;
+            _hasDeferredGlobalUniforms = false;
+        }
+        if (_hasPendingCustomClear && !IsAliveFramebuffer(_pendingRenderTarget))
+            _hasPendingCustomClear = false;
+        _passCarriedOver = _inRenderPass || _hasPendingCustomClear;
+    }
+
+    // Commands that only set state or draw. Everything else (uploads, copies, barriers, resource creation
+    // and disposal, compute) expects that no pass is open after a target bind or command buffer start.
+    private static bool StaysInCarriedPass(CommandOpcode op) => op is
+        CommandOpcode.SetRenderTarget or CommandOpcode.SetRenderTargets
+        or CommandOpcode.SetViewport or CommandOpcode.SetScissor or CommandOpcode.DisableScissor
+        or CommandOpcode.ClearRenderTarget
+        or CommandOpcode.SetShader or CommandOpcode.SetRasterState
+        or CommandOpcode.SetInstanceProperties or CommandOpcode.ClearInstanceProperties
+        or CommandOpcode.SetProperties or CommandOpcode.SetMaterialProperties or CommandOpcode.ClearProperties
+        or CommandOpcode.SetGlobalTexture or CommandOpcode.SetGlobalTexture3D
+        or CommandOpcode.SetGlobalTexture2DArray or CommandOpcode.SetGlobalTextureCube
+        or CommandOpcode.ClearGlobalTexture or CommandOpcode.ClearAllGlobals
+        or CommandOpcode.SetGlobalInt or CommandOpcode.SetGlobalFloat
+        or CommandOpcode.SetGlobalVec2 or CommandOpcode.SetGlobalVec3 or CommandOpcode.SetGlobalVec4
+        or CommandOpcode.SetGlobalColor or CommandOpcode.SetGlobalMatrix or CommandOpcode.SetGlobalMatrices
+        or CommandOpcode.SetGlobalFloatArray or CommandOpcode.SetGlobalVectorArray
+        or CommandOpcode.SetUniformBuffer or CommandOpcode.SetUniformFloat or CommandOpcode.SetUniformInt
+        or CommandOpcode.SetUniformVec2 or CommandOpcode.SetUniformVec4
+        or CommandOpcode.SetUniformMatrix or CommandOpcode.SetUniformTexture
+        or CommandOpcode.DrawIndexed or CommandOpcode.DrawIndexedInstanced or CommandOpcode.DrawArrays
+        or CommandOpcode.UpdateBuffer
+        or CommandOpcode.BeginSample or CommandOpcode.EndSample;
+
+    /// <summary>
+    /// Binding the target that is being drawn to again keeps its pass or waiting clear. Any other target ends it.
+    /// </summary>
+    private void KeepOrEndPass(VkCommandBuffer vkCmd, GraphicsFrameBuffer? target)
+    {
+        if (ReferenceEquals(target, _pendingRenderTarget)
+            && (!_inRenderPass || (target?.Handle ?? 0) == _passFramebufferHandle))
+            _passCarriedOver = _inRenderPass || _hasPendingCustomClear;
+        else
+            EndRenderPassIfNeeded(vkCmd);
+    }
+
+    private bool IsAliveFramebuffer(GraphicsFrameBuffer? target)
+        => target != null && target.Handle != 0 && _device.Framebuffers.ContainsKey(target.Handle);
+
+    /// <summary>
+    /// The pipeline uploads the global uniforms between passes. Draws use the copy their command buffer
+    /// carries, so the buffer itself can be updated once the open pass ends.
+    /// </summary>
+    private bool TryDeferGlobalUniforms(GraphicsBuffer buffer, uint offset, ReadOnlySpan<byte> data)
+    {
+        if (!_inRenderPass || !_hasGlobalUniformsSnapshot || _globalUniformsExplicitlyBound || offset != 0
+            || data.Length != _deferredGlobalUniforms.Length
+            || !ReferenceEquals(buffer, Rendering.GlobalUniforms.GetBuffer()))
+            return false;
+        data.CopyTo(_deferredGlobalUniforms);
+        _deferredGlobalUniformsBuffer = buffer;
+        _hasDeferredGlobalUniforms = true;
+        return true;
+    }
+
+    private void FlushDeferredGlobalUniforms(VkCommandBuffer vkCmd)
+    {
+        if (!_hasDeferredGlobalUniforms)
+            return;
+        _hasDeferredGlobalUniforms = false;
+        GraphicsBuffer buffer = _deferredGlobalUniformsBuffer!;
+        _deferredGlobalUniformsBuffer = null;
+        if (buffer.Handle != 0 && _device.Buffers.TryGetValue(buffer.Handle, out VkBufferResource? resource))
+            UpdateBuffer(vkCmd, buffer, resource, 0, _deferredGlobalUniforms);
+    }
+
+    private void FlushPendingSwapchainClear(VkCommandBuffer vkCmd)
+    {
+        if (!_hasPendingSwapchainClear)
+            return;
+        _hasPendingSwapchainClear = false;
+        ClearValue clearValue = default;
+        clearValue.Color = _pendingSwapchainClear;
+        var begin = new RenderPassBeginInfo
+        {
+            SType = StructureType.RenderPassBeginInfo,
+            RenderPass = _device.SwapchainRenderPass,
+            Framebuffer = _device.CurrentSwapchainFramebuffer,
+            RenderArea = new Rect2D(new Offset2D(0, 0), _device.SwapchainExtent),
+            ClearValueCount = 1,
+            PClearValues = &clearValue,
+        };
+        _device.Vk.CmdBeginRenderPass(vkCmd, &begin, SubpassContents.Inline);
+        _device.Vk.CmdEndRenderPass(vkCmd);
+        ResetTrackedCommandState();
     }
 
     private void DoClear(
@@ -1344,7 +1501,6 @@ internal sealed unsafe class VulkanCommandTranslator
                 return;
             }
             VkFramebufferResource resource = GetPendingFramebuffer();
-            EnsureDrawRenderPass(vkCmd);
             ClearAttachment* clearAttachments = stackalloc ClearAttachment[resource.ColorFormats.Count + (resource.DepthFormat == Format.Undefined ? 0 : 1)];
             int clearCount = 0;
             if ((flags & ClearFlags.Color) != 0)
@@ -1734,6 +1890,7 @@ internal sealed unsafe class VulkanCommandTranslator
     {
         if (destination.ColorHandles.Length != 1)
             throw new NotSupportedException("Vulkan default framebuffer blits require one color destination attachment.");
+        FlushPendingSwapchainClear(vkCmd);
         Extent2D extent = _device.CurrentRenderExtent;
         srcX = Math.Clamp(srcX, 0, checked((int)extent.Width));
         srcY = Math.Clamp(srcY, 0, checked((int)extent.Height));
@@ -1957,35 +2114,22 @@ internal sealed unsafe class VulkanCommandTranslator
     {
         EndRenderPassIfNeeded(vkCmd);
 
-        ClearValue clearValue = default;
-        clearValue.Color = new ClearColorValue(r, g, b, a);
         // Depth attachment is not part of the swapchain render pass yet.
         _ = flags;
         _ = depth;
         _ = stencil;
 
-        Extent2D extent = _device.SwapchainExtent;
-        var begin = new RenderPassBeginInfo
-        {
-            SType = StructureType.RenderPassBeginInfo,
-            RenderPass = _device.SwapchainRenderPass,
-            Framebuffer = _device.CurrentSwapchainFramebuffer,
-            RenderArea = new Rect2D(new Offset2D(0, 0), extent),
-            ClearValueCount = 1,
-            PClearValues = &clearValue,
-        };
-        _device.Vk.CmdBeginRenderPass(vkCmd, &begin, SubpassContents.Inline);
-        _inRenderPass = true;
-
-        // Clear was applied via load-op; end so subsequent resource ops aren't inside the pass.
-        EndRenderPassIfNeeded(vkCmd);
+        // Becomes the load operation of the first pass that draws to the swapchain.
+        _pendingSwapchainClear = new ClearColorValue(r, g, b, a);
+        _hasPendingSwapchainClear = true;
     }
 
     private void FlushPendingCustomClearIfNeeded(VkCommandBuffer vkCmd)
     {
         if (!_hasPendingCustomClear)
             return;
-        if (_pendingRenderTarget == null)
+        // The target can be released before anything is drawn to it. Nobody can see that clear.
+        if (!IsAliveFramebuffer(_pendingRenderTarget))
         {
             _hasPendingCustomClear = false;
             return;
@@ -1995,16 +2139,25 @@ internal sealed unsafe class VulkanCommandTranslator
 
     private void EndRenderPassIfNeeded(VkCommandBuffer vkCmd)
     {
+        _passCarriedOver = false;
         if (!_inRenderPass)
         {
             if (_hasPendingCustomClear)
+            {
+                // The clear's own pass takes viewport and scissor from the target it clears. The current
+                // command buffer has set none for the target it is about to draw to.
+                bool viewportSet = _viewportSet, scissorSet = _scissorSet;
                 FlushPendingCustomClearIfNeeded(vkCmd);
+                _viewportSet = viewportSet;
+                _scissorSet = scissorSet;
+            }
             if (!_inRenderPass)
                 return;
         }
         _device.Vk.CmdEndRenderPass(vkCmd);
         _inRenderPass = false;
         ResetTrackedCommandState();
+        FlushDeferredGlobalUniforms(vkCmd);
         // Custom-render-pass attachments end the pass in ShaderReadOnlyOptimal (their FinalLayout),
         // so update the CPU-side layout tracking to match. This lets the next framebuffer that owns
         // the same texture (the shadow atlas being re-rendered next frame, or a color/depth target
@@ -2025,8 +2178,15 @@ internal sealed unsafe class VulkanCommandTranslator
 
     private void EnsureDrawRenderPass(VkCommandBuffer vkCmd)
     {
+        _passCarriedOver = false;
         if (_inRenderPass)
+        {
+            // A pass from an earlier command buffer still has that buffer's viewport and scissor.
+            if (!_viewportSet || !_scissorSet)
+                SeedDynamicState(vkCmd);
             return;
+        }
+        _passFramebufferHandle = _pendingRenderTarget?.Handle ?? 0;
         RenderPass renderPass;
         Framebuffer framebuffer;
         Extent2D extent;
@@ -2075,7 +2235,8 @@ internal sealed unsafe class VulkanCommandTranslator
                     };
                     _device.Vk.CmdBeginRenderPass(vkCmd, &clearBegin, SubpassContents.Inline);
                     _inRenderPass = true;
-                    goto setupDynamicState;
+                    SeedDynamicState(vkCmd);
+                    return;
                 }
             }
             renderPass = resource.RenderPass;
@@ -2088,18 +2249,31 @@ internal sealed unsafe class VulkanCommandTranslator
             framebuffer = _device.CurrentFramebuffer;
             extent = _device.CurrentRenderExtent;
         }
+        ClearValue swapchainClear = default;
+        bool clearSwapchain = _pendingRenderTarget == null && _hasPendingSwapchainClear;
+        if (clearSwapchain)
+        {
+            _hasPendingSwapchainClear = false;
+            swapchainClear.Color = _pendingSwapchainClear;
+            renderPass = _device.SwapchainRenderPass;
+        }
         var begin = new RenderPassBeginInfo
         {
             SType = StructureType.RenderPassBeginInfo,
             RenderPass = renderPass,
             Framebuffer = framebuffer,
             RenderArea = new Rect2D(new Offset2D(0, 0), extent),
+            ClearValueCount = clearSwapchain ? 1u : 0u,
+            PClearValues = clearSwapchain ? &swapchainClear : null,
         };
         _device.Vk.CmdBeginRenderPass(vkCmd, &begin, SubpassContents.Inline);
         _inRenderPass = true;
+        SeedDynamicState(vkCmd);
+    }
 
-    setupDynamicState:
-        extent = _pendingRenderTarget != null
+    private void SeedDynamicState(VkCommandBuffer vkCmd)
+    {
+        Extent2D extent = _pendingRenderTarget != null
             ? new Extent2D(GetPendingFramebuffer().Width, GetPendingFramebuffer().Height)
             : _device.CurrentRenderExtent;
 

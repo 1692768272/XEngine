@@ -2479,6 +2479,22 @@ internal sealed class StandardRenderPipeline : RenderPipeline
         RenderStats.EndPostFx();
     }
 
+    /// <summary>
+    /// Whether overlays can be drawn straight onto the camera color instead of onto a full-screen copy of
+    /// it. That needs what the copy would have (size, format, encoding, one sample, stencil) and a camera
+    /// that starts from a clear every frame, so the overlays cannot show up in the next one. Passes at
+    /// <see cref="RenderPassEvent.AfterRendering"/> run after this and then see the camera color with overlays.
+    /// </summary>
+    private static bool CanComposeOverlayOnCameraColor(
+        Camera camera, in RenderingData data, in CameraSnapshot css, RenderTexture colorRT)
+        => !data.StackShareColor && !data.DisplayGizmos && !data.IsSceneView
+            && camera.ClearFlags is CameraClearFlags.SolidColor or CameraClearFlags.Skybox
+            && css.ViewportX == 0 && css.ViewportY == 0
+            && colorRT.Width == (int)css.ViewportWidth && colorRT.Height == (int)css.ViewportHeight
+            && !colorRT.IsMultisampled
+            && colorRT.MainTexture.ImageFormat == s_ldrColorFormat[0] && !colorRT.MainTexture.Srgb
+            && colorRT.InternalDepth is { ImageFormat: TextureImageFormat.Depth24Stencil8 };
+
     private void ExecuteFinal(ScriptableRenderContext ctx)
     {
         Camera camera = ctx.Camera;
@@ -2517,7 +2533,7 @@ internal sealed class StandardRenderPipeline : RenderPipeline
             float forceOpaqueAlpha = AllowPostProcessAlphaOutput ? 0f : 1f;
             overlayBeforePresent = target == null && Graphics.BackendDevice?.Backend == GraphicsBackend.Vulkan;
             RenderTexture presentSource = colorRT;
-            if (overlayBeforePresent)
+            if (overlayBeforePresent && !CanComposeOverlayOnCameraColor(camera, data, css, colorRT))
             {
                 bool sourceEncoded = !gammaColorSpace && colorRT.MainTexture.Srgb;
                 TextureImageFormat[] presentationFormat = sourceEncoded
@@ -2529,7 +2545,12 @@ internal sealed class StandardRenderPipeline : RenderPipeline
                 presentationCopy.SetFloat("_FlipY", 1f);
                 presentationCopy.SetFloat("_EncodeSrgb", 0f);
                 presentationCopy.SetFloat("_ForceOpaqueAlpha", forceOpaqueAlpha);
-                finalCmd.Blit(colorRT, presentSource, material: presentationCopy);
+                // The copy covers every pixel. Clearing says that last frame's contents are not needed,
+                // which spares a tile-based GPU from reading them back.
+                finalCmd.Blit(colorRT, presentSource, material: presentationCopy, clearDepth: true, clearColor: true);
+            }
+            if (overlayBeforePresent)
+            {
                 RenderUIQueue(css, presentSource, UISurface.Overlay, data, finalCmd);
                 if (OverlayRenderRegistry.HasLayers && !data.SkipUI && !data.IsSceneView)
                 {
