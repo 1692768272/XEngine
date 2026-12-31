@@ -19,12 +19,14 @@ internal struct MobileFramePacer
     private int _lastTargetFrameRate;
     private long _lastAcceptedTimeNanos;
     private long _nextFrameTimeNanos;
+    private long _lastVsyncTimeNanos;
 
     /// <summary>Resets phase tracking on pause, surface detach, or resume.</summary>
     public void Reset()
     {
         _lastAcceptedTimeNanos = 0;
         _nextFrameTimeNanos = 0;
+        _lastVsyncTimeNanos = 0;
     }
 
     /// <summary>
@@ -46,6 +48,9 @@ internal struct MobileFramePacer
         if (intervalNanos <= 0)
             return true;
 
+        long vsyncNanos = _lastVsyncTimeNanos > 0 ? frameTimeNanos - _lastVsyncTimeNanos : 0;
+        _lastVsyncTimeNanos = frameTimeNanos;
+
         if (_lastTargetFrameRate != targetFrameRate ||
             _nextFrameTimeNanos == 0 ||
             frameTimeNanos <= _lastAcceptedTimeNanos)
@@ -64,11 +69,28 @@ internal struct MobileFramePacer
             return false;
 
         _lastAcceptedTimeNanos = frameTimeNanos;
+        if (IsWholeNumberOfVsyncs(intervalNanos, vsyncNanos))
+        {
+            // A panel never runs at exactly its nominal rate. Counting on from the ideal deadline would drift
+            // past a vsync every few seconds and hold one frame longer than the others; follow the panel.
+            _nextFrameTimeNanos = frameTimeNanos + intervalNanos;
+            return true;
+        }
+
         long nextDeadline = _nextFrameTimeNanos + intervalNanos;
         // After a stall/hitch, snap forward rather than bursting back-to-back catch-up frames.
         if (nextDeadline <= frameTimeNanos)
             nextDeadline = frameTimeNanos + intervalNanos;
         _nextFrameTimeNanos = nextDeadline;
         return true;
+    }
+
+    [HotPath]
+    private static bool IsWholeNumberOfVsyncs(long intervalNanos, long vsyncNanos)
+    {
+        if (vsyncNanos <= 0)
+            return false;
+        long count = (intervalNanos + vsyncNanos / 2) / vsyncNanos;
+        return count >= 1 && Math.Abs(count * vsyncNanos - intervalNanos) <= vsyncNanos / 8;
     }
 }
