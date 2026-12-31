@@ -860,10 +860,37 @@ public class Mesh : EngineObject, ISerializable
             return;
         }
 
-        byte[][] vertexBlobs;
+        // Every upload copies out of these arrays before it returns, so an animated mesh borrows them
+        // instead of leaving its whole vertex and index data to the collector each frame.
+        byte[][] vertexBlobs = new byte[layout.Streams.Length][];
+        ushort[]? shortIndices = null;
         try
         {
-            vertexBlobs = MakeVertexDataBlobs(layout);
+            for (int i = 0; i < vertexBlobs.Length; i++)
+            {
+                int length = VertexStreamLength(layout, i);
+                vertexBlobs[i] = System.Buffers.ArrayPool<byte>.Shared.Rent(length);
+                vertexBlobs[i].AsSpan(0, length).Clear();
+            }
+            UploadStreams(layout, vertexBlobs, ref shortIndices);
+        }
+        finally
+        {
+            foreach (byte[]? blob in vertexBlobs)
+                if (blob != null)
+                    System.Buffers.ArrayPool<byte>.Shared.Return(blob);
+            if (shortIndices != null)
+                System.Buffers.ArrayPool<ushort>.Shared.Return(shortIndices);
+        }
+    }
+
+    private int VertexStreamLength(VertexFormat layout, int stream) => checked(layout.Streams[stream].Stride * vertices.Length);
+
+    private void UploadStreams(VertexFormat layout, byte[][] vertexBlobs, ref ushort[]? shortIndices)
+    {
+        try
+        {
+            FillVertexDataBlobs(layout, vertexBlobs);
         }
         catch (InvalidOperationException ex)
         {
@@ -875,7 +902,7 @@ public class Mesh : EngineObject, ISerializable
             + (HasBoneIndices ? 16 : 0) + (HasBoneWeights ? 16 : 0);
         int uploadedVertexBytes = 0;
         for (int i = 0; i < vertexBlobs.Length; i++)
-            uploadedVertexBytes = checked(uploadedVertexBytes + vertexBlobs[i].Length);
+            uploadedVertexBytes = checked(uploadedVertexBytes + VertexStreamLength(layout, i));
         Rendering.RenderStats.RecordMeshVertexUpload(uploadedVertexBytes, (floatStride - layout.Size) * vertices.Length);
 
         // Check if we can reuse existing buffers
@@ -894,14 +921,14 @@ public class Mesh : EngineObject, ISerializable
         if (canReuseVertexBuffers)
         {
             for (int i = 0; i < vertexBlobs.Length; i++)
-                cmd.UpdateBuffer<byte>(vertexStreamBuffers![i], vertexBlobs[i]);
+                cmd.UpdateBuffer<byte>(vertexStreamBuffers![i], vertexBlobs[i].AsSpan(0, VertexStreamLength(layout, i)));
         }
         else
         {
             DisposeVertexStreamBuffers();
             vertexStreamBuffers = new GraphicsBuffer[vertexBlobs.Length];
             for (int i = 0; i < vertexBlobs.Length; i++)
-                vertexStreamBuffers[i] = Graphics.CreateBuffer(BufferType.VertexBuffer, vertexBlobs[i], true);
+                vertexStreamBuffers[i] = Graphics.CreateBuffer<byte>(BufferType.VertexBuffer, vertexBlobs[i].AsSpan(0, VertexStreamLength(layout, i)), true);
             vertexBuffer = vertexStreamBuffers[0];
             lastVertexCount = vertices.Length;
             lastVertexLayout = layout;
@@ -909,7 +936,8 @@ public class Mesh : EngineObject, ISerializable
 
         if (indexFormat == IndexFormat.UInt16)
         {
-            ushort[] data = new ushort[indices.Length];
+            shortIndices = System.Buffers.ArrayPool<ushort>.Shared.Rent(indices.Length);
+            Span<ushort> data = shortIndices.AsSpan(0, indices.Length);
             for (int i = 0; i < indices.Length; i++)
             {
                 if (indices[i] > ushort.MaxValue)
@@ -924,7 +952,7 @@ public class Mesh : EngineObject, ISerializable
             else
             {
                 indexBuffer?.Dispose();
-                indexBuffer = Graphics.CreateBuffer(BufferType.ElementsBuffer, data, true);
+                indexBuffer = Graphics.CreateBuffer<ushort>(BufferType.ElementsBuffer, data, true);
                 lastIndexCount = indices.Length;
             }
         }
@@ -1943,7 +1971,24 @@ public class Mesh : EngineObject, ISerializable
         target = value;
     }
 
+    // There are only a few attribute combinations in a game, and an animated mesh asks for its layout on
+    // every upload. Layouts are not modified after construction, so meshes share them.
+    private static readonly VertexFormat?[] s_vertexLayouts = new VertexFormat?[1 << 12];
+
     internal static VertexFormat GetVertexLayout(Mesh mesh)
+    {
+        bool packedNormals = mesh.HasNormals && mesh._compressVertexData && CanPack(mesh.normals);
+        bool packedColors = (mesh.HasColors || mesh.HasColors32) && mesh._compressVertexData && CanPackColors(mesh);
+        bool packedTangents = mesh.HasTangents && mesh._compressVertexData && CanPack(mesh.tangents);
+        int key = (mesh.HasUV ? 1 : 0) | (mesh.HasUV2 ? 2 : 0) | (mesh.HasUV3 ? 4 : 0) | (mesh.HasUV4 ? 8 : 0)
+            | (mesh.HasNormals ? 16 : 0) | (packedNormals ? 32 : 0)
+            | (mesh.HasColors || mesh.HasColors32 ? 64 : 0) | (packedColors ? 128 : 0)
+            | (mesh.HasTangents ? 256 : 0) | (packedTangents ? 512 : 0)
+            | (mesh.HasBoneWeights ? 1024 : 0) | (mesh.HasBoneIndices ? 2048 : 0);
+        return s_vertexLayouts[key] ??= BuildVertexLayout(mesh, packedNormals, packedColors, packedTangents);
+    }
+
+    private static VertexFormat BuildVertexLayout(Mesh mesh, bool packedNormals, bool packedColors, bool packedTangents)
     {
         List<Element> elements = [new Element(VertexSemantic.Position, VertexType.Float, 3)];
 
@@ -1960,17 +2005,17 @@ public class Mesh : EngineObject, ISerializable
             elements.Add(new Element(VertexSemantic.TexCoord3, VertexType.Float, 2, stream: 1));
 
         if (mesh.HasNormals)
-            elements.Add(mesh._compressVertexData && CanPack(mesh.normals)
+            elements.Add(packedNormals
                 ? new Element(VertexSemantic.Normal, VertexType.Short, 4, 0, true)
                 : new Element(VertexSemantic.Normal, VertexType.Float, 3, 0, true));
 
         if (mesh.HasColors || mesh.HasColors32)
-            elements.Add(mesh._compressVertexData && CanPackColors(mesh)
+            elements.Add(packedColors
                 ? new Element(VertexSemantic.Color, VertexType.UnsignedByte, 4, 0, true)
                 : new Element(VertexSemantic.Color, VertexType.Float, 4));
 
         if (mesh.HasTangents)
-            elements.Add(mesh._compressVertexData && CanPack(mesh.tangents)
+            elements.Add(packedTangents
                 ? new Element(VertexSemantic.Tangent, VertexType.Short, 4, 0, true)
                 : new Element(VertexSemantic.Tangent, VertexType.Float, 4, 0, true));
 
@@ -2021,8 +2066,13 @@ public class Mesh : EngineObject, ISerializable
     {
         byte[][] streams = new byte[layout.Streams.Length][];
         for (int i = 0; i < streams.Length; i++)
-            streams[i] = new byte[checked(layout.Streams[i].Stride * vertices.Length)];
+            streams[i] = new byte[VertexStreamLength(layout, i)];
+        FillVertexDataBlobs(layout, streams);
+        return streams;
+    }
 
+    private void FillVertexDataBlobs(VertexFormat layout, byte[][] streams)
+    {
         Element positionElement = RequireVertexElement(layout, VertexSemantic.Position);
         Element? uvElement = FindVertexElement(layout, VertexSemantic.TexCoord0);
         Element? uv2Element = FindVertexElement(layout, VertexSemantic.TexCoord1);
@@ -2115,8 +2165,6 @@ public class Mesh : EngineObject, ISerializable
                 WriteUInt32(destination, 3, ConvertBoneIndex(source.W));
             }
         }
-        return streams;
-
     }
 
     private static Element? FindVertexElement(VertexFormat layout, VertexSemantic semantic)
