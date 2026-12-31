@@ -467,6 +467,13 @@ public partial class PropertyState
     private void SetTextureValue<T>(Dictionary<string, AssetRef<T>> textures, TextureType type,
         string name, AssetRef<T> value) where T : Texture
     {
+        // The same live texture again is not a change; see the note on the setters above.
+        if (_recordedTextureHandles == null
+            && value.ResWeak is { } texture
+            && textures.TryGetValue(name, out AssetRef<T> existing)
+            && ReferenceEquals(existing.ResWeak, texture)
+            && existing.AssetID == value.AssetID)
+            return;
         InvalidateBatchHash();
         textures[name] = value;
         _recordedTextureHandles?.Remove((type, name));

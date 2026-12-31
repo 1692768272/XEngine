@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text;
 
@@ -30,6 +31,21 @@ public static class BuiltInAssets
     private static bool _initialized;
 
     public static IReadOnlyDictionary<Guid, BuiltInEntry> Entries => _entries;
+
+    // Render code asks for default textures and shaders by enum every frame, and each GUID is a SHA-256.
+    private static class GuidTable<T> where T : struct, Enum
+    {
+        private static readonly ConcurrentDictionary<T, Guid> s_guids = new();
+
+        public static Guid Get(T value, string prefix)
+        {
+            if (s_guids.TryGetValue(value, out Guid guid))
+                return guid;
+            guid = DeterministicGuid(prefix + value);
+            s_guids[value] = guid;
+            return guid;
+        }
+    }
 
     /// <summary>
     /// Generate a deterministic GUID from a built-in asset path.
@@ -281,39 +297,25 @@ public static class BuiltInAssets
     /// <summary>
     /// Get the deterministic GUID for a specific default shader.
     /// </summary>
-    public static Guid GuidFor(DefaultShader shader) => DeterministicGuid($"$Default:Shader/{shader}");
+    public static Guid GuidFor(DefaultShader shader) => GuidTable<DefaultShader>.Get(shader, "$Default:Shader/");
 
     /// <summary>
     /// Get the deterministic GUID for a specific default model.
     /// </summary>
-    public static Guid GuidFor(DefaultModel model) => DeterministicGuid($"$Default:Model/{model}");
+    public static Guid GuidFor(DefaultModel model) => GuidTable<DefaultModel>.Get(model, "$Default:Model/");
 
     /// <summary>
     /// Get the deterministic GUID for a specific default texture.
     /// </summary>
-    public static Guid GuidFor(DefaultMaterial material) => DeterministicGuid($"$Default:Material/{material}");
+    public static Guid GuidFor(DefaultMaterial material) => GuidTable<DefaultMaterial>.Get(material, "$Default:Material/");
 
-    // Default textures are resolved from several hot rendering passes. Their
-    // identifiers are independent of the loaded assets and the graphics device.
-    private static class TextureKeys
-    {
-        internal static readonly Dictionary<DefaultTexture, Guid> Ids = new();
-
-        static TextureKeys()
-        {
-            foreach (DefaultTexture tex in Enum.GetValues<DefaultTexture>())
-                Ids[tex] = DeterministicGuid($"$Default:Texture/{tex}");
-        }
-    }
-
-    public static Guid GuidFor(DefaultTexture tex) => TextureKeys.Ids.TryGetValue(tex, out Guid id)
-        ? id : DeterministicGuid($"$Default:Texture/{tex}");
+    public static Guid GuidFor(DefaultTexture tex) => GuidTable<DefaultTexture>.Get(tex, "$Default:Texture/");
 
     /// <summary>Get the deterministic GUID for a specific default sprite.</summary>
-    public static Guid GuidFor(DefaultSprite sprite) => DeterministicGuid($"$Default:Sprite/{sprite}");
+    public static Guid GuidFor(DefaultSprite sprite) => GuidTable<DefaultSprite>.Get(sprite, "$Default:Sprite/");
 
     /// <summary>Deterministic GUID for a built-in default font.</summary>
-    public static Guid GuidFor(DefaultFont font) => DeterministicGuid($"$Default:Font/{font}");
+    public static Guid GuidFor(DefaultFont font) => GuidTable<DefaultFont>.Get(font, "$Default:Font/");
 
     /// <summary>
     /// Get the deterministic GUID for a default model's first mesh.
