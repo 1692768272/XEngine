@@ -761,9 +761,16 @@ public abstract class Game
 
     /// <summary>
     /// Lets hosts with retained UI skip a graphics frame when no repaint is needed. The default
-    /// preserves the normal game loop and renders every tick.
+    /// renders every tick unless the window is minimized and has nothing to draw into.
     /// </summary>
-    protected virtual bool ShouldRenderFrame() => true;
+    protected virtual bool ShouldRenderFrame()
+    {
+        // A capture run draws to its own target, so it goes on while the window is minimized.
+        if (_captureOptions != null)
+            return true;
+        var size = Window.InternalWindow.FramebufferSize;
+        return size.X > 0 && size.Y > 0;
+    }
 
     /// <summary>Called during update. Override to control scene update/gizmo behavior.</summary>
     public virtual void OnUpdate(Scene? scene)

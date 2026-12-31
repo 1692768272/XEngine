@@ -908,6 +908,10 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
         RetireCompletedSubmissions();
         if (!HasSwapchain)
         {
+            // Without a swapchain no frame fence retires this slot. Its descriptor sets have to be given
+            // back here, or every offscreen frame of a minimized game adds to them until the pools run out.
+            WaitForGpuIdle("offscreen frame");
+            ResetDescriptorPools(_currentFrame);
             _frameBegun = true;
             return;
         }
