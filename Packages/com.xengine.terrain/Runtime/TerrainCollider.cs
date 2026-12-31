@@ -27,7 +27,7 @@ public class TerrainCollider : MonoBehaviour, ITerrainHeightProvider
     private TerrainCollisionFilter _collisionFilter;
     private bool _isRegistered;
 
-    #region ITerrainHeightProvider samples directly from TerrainData
+    #region ITerrainHeightProvider forwards to the TerrainComponent
 
     public int Width => _terrain?.Data.Res?.HeightmapResolution ?? 0;
     public int Height => _terrain?.Data.Res?.HeightmapResolution ?? 0;
@@ -35,30 +35,16 @@ public class TerrainCollider : MonoBehaviour, ITerrainHeightProvider
     public bool TryGetHeight(int x, int z, out float height)
     {
         height = 0;
-        var data = _terrain?.Data.Res;
-        if (data == null || data.Heights == null) return false;
-
-        int res = data.HeightmapResolution;
-        if (x < 0 || x >= res || z < 0 || z >= res) return false;
-
-        // Height in terrain-local space, scaled by terrain height (16-bit storage), then by the
-        // world Y scale so a scaled terrain samples the same heights as it renders (8704b73cc).
-        float normalizedHeight = (float)data.Heights[z * res + x] / TerrainData.kMaxHeight;
-        height = normalizedHeight * data.Height * MathF.Abs((float)Transform.LossyScale.Y) + (float)Transform.Position.Y;
-        return true;
+        return _terrain != null && _terrain.TryGetHeight(x, z, out height);
     }
 
-    public bool IsValidCell(int x, int z)
-    {
-        int res = _terrain?.Data.Res?.HeightmapResolution ?? 0;
-        return x >= 0 && x < res - 1 && z >= 0 && z < res - 1;
-    }
+    public bool IsValidCell(int x, int z) => _terrain != null && _terrain.IsValidCell(x, z);
 
-    public bool IsCellHole(int x, int z)
-    {
-        var data = _terrain?.Data.Res;
-        return data != null && data.IsCellHole(x, z);
-    }
+    public bool IsCellHole(int x, int z) => _terrain != null && _terrain.IsCellHole(x, z);
+
+    public Float3 WorldOrigin => Transform.Position;
+
+    public float WorldCellSize => _terrain?.WorldCellSize ?? 1f;
 
     #endregion
 
@@ -109,13 +95,10 @@ public class TerrainCollider : MonoBehaviour, ITerrainHeightProvider
         Float3 terrainPos = Transform.Position;
         float terrainSize = terrainData.Size;
         float terrainHeight = terrainData.Height;
-        int res = terrainData.HeightmapResolution;
 
         // Terrain scale must reach the physics grid: cell size scales with world X/Z, sample
         // heights with world Y (upstream 8704b73cc — scale was silently ignored before).
-        float scaleX = MathF.Abs((float)Transform.LossyScale.X);
-        float scaleY = MathF.Abs((float)Transform.LossyScale.Y);
-        float cellSize = terrainSize * scaleX / (res - 1);
+        float cellSize = WorldCellSize;
 
         JVector terrainOrigin = new JVector(
             (float)terrainPos.X, (float)terrainPos.Y, (float)terrainPos.Z);

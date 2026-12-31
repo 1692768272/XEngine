@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1] - 2026-12-31
+
+- `TerrainComponent` implements `ITerrainHeightProvider`, so physics packages can build collision from it. `TerrainCollider`
+  forwards to it and collides as before. A physics package that reads the component gets the terrain data loaded first,
+  also when it is assigned or replaced later.
+- Fixed two missing `using System;` that kept the runtime assembly from compiling in a project.
+
 ## [0.1.0] - 2026-08-15
 
 - Official optional package skeleton: listed in Package Manager, copied to `Library/PackageCache` on Install.

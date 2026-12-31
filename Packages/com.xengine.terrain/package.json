@@ -1,6 +1,6 @@
 {
   "name": "com.xengine.terrain",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "displayName": "Terrain",
   "description": "3D heightmap terrain with splat layers, grass, trees, and sculpting tools. Official optional package: listed in Package Manager, not mounted until installed.",
   "installByDefault": false,

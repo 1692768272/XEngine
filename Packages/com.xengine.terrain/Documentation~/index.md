@@ -2,7 +2,7 @@
 
 3D heightmap terrain for XEngine. This package is **optional**: it ships with the Editor but is not mounted until you install it from Package Manager (`Window / Package Management / Package Manager`).
 
-Install copies the folder into `Library/PackageCache/com.xengine.terrain@0.1.0/` and pins it in `Packages/manifest.json`.
+Install copies the folder into `Library/PackageCache/com.xengine.terrain@0.1.1/` and pins it in `Packages/manifest.json`.
 
 ## Runtime
 
