@@ -80,6 +80,9 @@ public class AndroidBuildProfile : PlatformBuildProfile
 
     public string ApplicationId = "com.xengine.game";
 
+    /// <summary>Name shown under the launcher icon. Empty follows the product name.</summary>
+    public string ApplicationLabel = "";
+
     public int VersionCode = 1;
 
     /// <summary>Minimum Android API level (Vulkan 1.1 requires API 24+).</summary>
@@ -99,6 +102,12 @@ public class AndroidBuildProfile : PlatformBuildProfile
 
     /// <summary>Additional package-style permissions emitted into the generated manifest.</summary>
     public List<string> AdditionalPermissions = [];
+
+    /// <summary>
+    /// Packages the native audio library. Turn off for games without sound; the player then starts
+    /// with audio disabled.
+    /// </summary>
+    public bool IncludeAudio = true;
 
     public int MaxPackageSizeMiB;
     public int MaxManagedSizeMiB;
@@ -176,6 +185,10 @@ public class AndroidBuildProfile : PlatformBuildProfile
         EditorGUI.SettingsRow(paper, "and_application_id", "Application ID", () =>
             Origami.TextField(paper, "and_application_id_v", ApplicationId,
                 value => { ApplicationId = value; persist(); }).Show(), separator: false);
+
+        EditorGUI.SettingsRow(paper, "and_application_label", "Application Label", () =>
+            Origami.TextField(paper, "and_application_label_v", ApplicationLabel,
+                value => { ApplicationLabel = value; persist(); }).Show(), separator: false);
 
         EditorGUI.SettingsRow(paper, "and_version_code", "Version Code", () =>
             Origami.NumericField<int>(paper, "and_version_code_v", VersionCode,
@@ -276,6 +289,12 @@ public class AndroidBuildProfile : PlatformBuildProfile
                     .Show();
             }
         }, separator: false);
+
+        EditorGUI.SectionHeader(paper, "and_audio_h", "Audio");
+
+        EditorGUI.SettingsRow(paper, "and_include_audio", "Include Audio", () =>
+            Origami.Checkbox(paper, "and_include_audio_v", IncludeAudio,
+                value => { IncludeAudio = value; persist(); }).NoLabel().Show(), separator: false);
 
         EditorGUI.SectionHeader(paper, "and_size_budget_h", "Size Budgets (MiB)");
         DrawSizeBudget("and_size_package", "Package", MaxPackageSizeMiB, value => MaxPackageSizeMiB = value);
@@ -645,6 +664,8 @@ public class AndroidBuildProfile : PlatformBuildProfile
         RuntimeBackend = AndroidRuntimeBackend.CoreCLR;
         ManagedStripping = AndroidManagedStrippingMode.Safe;
         ApplicationId = "com.xengine.game";
+        ApplicationLabel = "";
+        IncludeAudio = true;
         VersionCode = 1;
         MinSdkVersion = 24;
         TargetSdkVersion = 37;

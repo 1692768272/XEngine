@@ -205,7 +205,9 @@ public class AndroidBuildPipeline : BuildPipeline
             {
                 ProjectName = productName,
                 ApplicationId = profile.ApplicationId,
-                ApplicationLabel = productName,
+                ApplicationLabel = string.IsNullOrWhiteSpace(profile.ApplicationLabel)
+                    ? productName
+                    : profile.ApplicationLabel.Trim(),
                 ApplicationIconPath = general?.ResolveApplicationIconPath(project),
                 VersionCode = profile.VersionCode,
                 VersionName = versionName,
@@ -233,7 +235,9 @@ public class AndroidBuildPipeline : BuildPipeline
                 TrimmingReport = trimmingReport,
                 ManagedDependencies = managedDependencies,
                 ManagedTypeRoots = managedTypeRoots,
-                NativeLibraryRoot = AndroidRuntimePayloadBuilder.ResolveNativeLibraryRoot(project.RootPath),
+                NativeLibraryRoot = profile.IncludeAudio
+                    ? AndroidRuntimePayloadBuilder.ResolveNativeLibraryRoot(project.RootPath)
+                    : null,
                 WebGpuLibraryRoot = profile.PreferWebGpu
                     ? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(AndroidRuntimePayloadBuilder.FindRuntimeProject(project.RootPath))!, "..", "Build", "wgpu"))
                     : null,
