@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See the LICENSE file in the project root for details.
 
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
@@ -904,6 +905,38 @@ internal static class UIUniformPacking
 
 internal static class MaterialUniformPacking
 {
+    // Texture names the engine itself binds. They are bound even when the shader does not declare the
+    // slot, because object overrides and the lightmap fallback look them up by name.
+    private static readonly FrozenSet<string> s_engineTextures = FrozenSet.ToFrozenSet(
+    [
+        "_MainTex", "_NormalTex", "_SurfaceTex", "_EmissionTex", "_ParallaxMap", "_TranslucencyMap", "_Lightmap",
+        "_LightmapDir", "_ShadowMask", "_AnisoDirectionMap", "_Heightmap", "_Splatmap0", "_Splatmap1", "_HolesMap",
+        "_Layer0", "_Layer0Normal", "_Layer1", "_Layer1Normal", "_Layer2", "_Layer2Normal", "_Layer3",
+        "_Layer3Normal", "_Layer4", "_Layer4Normal", "_Layer5", "_Layer5Normal", "_Layer6", "_Layer6Normal",
+        "_Layer7", "_Layer7Normal", "_BloomTex", "_MotionVectorsTex", "_AdaptedTex", "_HistoryTex", "_FogCurrentTex",
+        "_FogHistoryTex", "_FogTex", "_StaticLightData", "_StaticLightNodes", "_DynamicLightData",
+        "_DynamicLightNodes", "_ShadowAtlas", "_ScreenSpaceShadowmap", "_LightCookieMain", "_LightCookieAtlas",
+        "_Noise", "_AOTex", "_PreviousBuffer", "_CameraMotionVectorsTexture", "_CameraDepthTexture",
+        "_CameraNormalsTexture", "_HorizR", "_BlurredTex", "_RayCast", "_Scene0", "_Scene1", "_Scene2", "_Scene3",
+        "_Scene4", "_ReflectionBuffer", "_AreaTex", "_SearchTex", "_BlendTex", "_LUTTex", "_CubeRight", "_CubeLeft",
+        "_CubeTop", "_CubeBottom", "_CubeFront", "_CubeBack"
+    ], StringComparer.Ordinal);
+
+    // Engine textures that fall back to the global texture of the same name.
+    private static readonly string[] s_engineGlobalTextures =
+    [
+        "_StaticLightData", "_StaticLightNodes", "_DynamicLightData", "_DynamicLightNodes", "_ShadowAtlas",
+        "_ScreenSpaceShadowmap", "_LightCookieMain", "_LightCookieAtlas", "_CameraDepthTexture",
+        "_CameraNormalsTexture"
+    ];
+
+    // Engine textures whose default in the shader's Properties block is not used.
+    private static readonly FrozenSet<string> s_engineTexturesWithoutDefault = FrozenSet.ToFrozenSet(
+    [
+        "_LightmapDir", "_ShadowMask", "_StaticLightData", "_StaticLightNodes", "_DynamicLightData",
+        "_DynamicLightNodes", "_ShadowAtlas", "_ScreenSpaceShadowmap", "_LightCookieMain", "_LightCookieAtlas"
+    ], StringComparer.Ordinal);
+
     public static void ApplyTextureBindings(
         Dictionary<string, GraphicsTexture> bindings,
         PropertyState? properties,
@@ -912,255 +945,34 @@ internal static class MaterialUniformPacking
     {
         ClearTextureBindings(bindings);
 
-        Resources.Texture2D? mainTexture = GetTextureOverride(properties, "_MainTex");
-        Resources.Texture2D? normalTexture = GetTextureOverride(properties, "_NormalTex");
-        Resources.Texture2D? surfaceTexture = GetTextureOverride(properties, "_SurfaceTex");
-        Resources.Texture2D? emissionTexture = GetTextureOverride(properties, "_EmissionTex");
-        Resources.Texture2D? parallaxMapTexture = GetTextureOverride(properties, "_ParallaxMap");
-        Resources.Texture2D? translucencyMapTexture = GetTextureOverride(properties, "_TranslucencyMap");
-        Resources.Texture2D? lightmapTexture = GetTextureOverride(properties, "_Lightmap");
-        Resources.Texture2D? lightmapDirTexture = GetTextureOverride(properties, "_LightmapDir");
-        Resources.Texture2D? shadowMaskTexture = GetTextureOverride(properties, "_ShadowMask");
-        Resources.Texture2D? anisoDirectionTexture = GetTextureOverride(properties, "_AnisoDirectionMap");
-        Resources.Texture2D? heightmapTexture = GetTextureOverride(properties, "_Heightmap");
-        Resources.Texture2D? splatmap0Texture = GetTextureOverride(properties, "_Splatmap0");
-        Resources.Texture2D? splatmap1Texture = GetTextureOverride(properties, "_Splatmap1");
-        Resources.Texture2D? holesMapTexture = GetTextureOverride(properties, "_HolesMap");
-        Resources.Texture2D? layer0Texture = GetTextureOverride(properties, "_Layer0");
-        Resources.Texture2D? layer0NormalTexture = GetTextureOverride(properties, "_Layer0Normal");
-        Resources.Texture2D? layer1Texture = GetTextureOverride(properties, "_Layer1");
-        Resources.Texture2D? layer1NormalTexture = GetTextureOverride(properties, "_Layer1Normal");
-        Resources.Texture2D? layer2Texture = GetTextureOverride(properties, "_Layer2");
-        Resources.Texture2D? layer2NormalTexture = GetTextureOverride(properties, "_Layer2Normal");
-        Resources.Texture2D? layer3Texture = GetTextureOverride(properties, "_Layer3");
-        Resources.Texture2D? layer3NormalTexture = GetTextureOverride(properties, "_Layer3Normal");
-        Resources.Texture2D? layer4Texture = GetTextureOverride(properties, "_Layer4");
-        Resources.Texture2D? layer4NormalTexture = GetTextureOverride(properties, "_Layer4Normal");
-        Resources.Texture2D? layer5Texture = GetTextureOverride(properties, "_Layer5");
-        Resources.Texture2D? layer5NormalTexture = GetTextureOverride(properties, "_Layer5Normal");
-        Resources.Texture2D? layer6Texture = GetTextureOverride(properties, "_Layer6");
-        Resources.Texture2D? layer6NormalTexture = GetTextureOverride(properties, "_Layer6Normal");
-        Resources.Texture2D? layer7Texture = GetTextureOverride(properties, "_Layer7");
-        Resources.Texture2D? layer7NormalTexture = GetTextureOverride(properties, "_Layer7Normal");
-        Resources.Texture2D? bloomTexture = GetTextureOverride(properties, "_BloomTex");
-        Resources.Texture2D? motionVectorsTexture = GetTextureOverride(properties, "_MotionVectorsTex");
-        Resources.Texture2D? adaptedTexture = GetTextureOverride(properties, "_AdaptedTex");
-        Resources.Texture2D? historyTexture = GetTextureOverride(properties, "_HistoryTex");
-        Resources.Texture2D? fogCurrentTexture = GetTextureOverride(properties, "_FogCurrentTex");
-        Resources.Texture2D? fogHistoryTexture = GetTextureOverride(properties, "_FogHistoryTex");
-        Resources.Texture2D? fogTexture = GetTextureOverride(properties, "_FogTex");
-        Resources.Texture2D? staticLightDataTexture = GetTextureOverrideOrGlobal(properties, "_StaticLightData");
-        Resources.Texture2D? staticLightNodesTexture = GetTextureOverrideOrGlobal(properties, "_StaticLightNodes");
-        Resources.Texture2D? dynamicLightDataTexture = GetTextureOverrideOrGlobal(properties, "_DynamicLightData");
-        Resources.Texture2D? dynamicLightNodesTexture = GetTextureOverrideOrGlobal(properties, "_DynamicLightNodes");
-        Resources.Texture2D? shadowAtlasTexture = GetTextureOverrideOrGlobal(properties, "_ShadowAtlas");
-        Resources.Texture2D? screenSpaceShadowmap = GetTextureOverrideOrGlobal(properties, "_ScreenSpaceShadowmap");
-        Resources.Texture2D? lightCookieMainTexture = GetTextureOverrideOrGlobal(properties, "_LightCookieMain");
-        Resources.Texture2D? lightCookieAtlasTexture = GetTextureOverrideOrGlobal(properties, "_LightCookieAtlas");
-        Resources.Texture2D? noiseTexture = GetTextureOverride(properties, "_Noise");
-        Resources.Texture2D? aoTexture = GetTextureOverride(properties, "_AOTex");
-        Resources.Texture2D? previousBuffer = GetTextureOverride(properties, "_PreviousBuffer");
-        Resources.Texture2D? cameraMotionVectorsTexture = GetTextureOverride(properties, "_CameraMotionVectorsTexture");
-        Resources.Texture2D? cameraDepthTexture = GetTextureOverrideOrGlobal(properties, "_CameraDepthTexture");
-        Resources.Texture2D? cameraNormalsTexture = GetTextureOverrideOrGlobal(properties, "_CameraNormalsTexture");
-        Resources.Texture2D? horizRTexture = GetTextureOverride(properties, "_HorizR");
-        Resources.Texture2D? blurredTexture = GetTextureOverride(properties, "_BlurredTex");
-        Resources.Texture2D? rayCastTexture = GetTextureOverride(properties, "_RayCast");
-        Resources.Texture2D? scene0Texture = GetTextureOverride(properties, "_Scene0");
-        Resources.Texture2D? scene1Texture = GetTextureOverride(properties, "_Scene1");
-        Resources.Texture2D? scene2Texture = GetTextureOverride(properties, "_Scene2");
-        Resources.Texture2D? scene3Texture = GetTextureOverride(properties, "_Scene3");
-        Resources.Texture2D? scene4Texture = GetTextureOverride(properties, "_Scene4");
-        Resources.Texture2D? reflectionBuffer = GetTextureOverride(properties, "_ReflectionBuffer");
-        Resources.Texture2D? areaTexture = GetTextureOverride(properties, "_AreaTex");
-        Resources.Texture2D? searchTexture = GetTextureOverride(properties, "_SearchTex");
-        Resources.Texture2D? blendTexture = GetTextureOverride(properties, "_BlendTex");
-        Resources.Texture2D? lutTexture = GetTextureOverride(properties, "_LUTTex");
-        Resources.Texture2D? cubeRight = GetTextureOverride(properties, "_CubeRight");
-        Resources.Texture2D? cubeLeft = GetTextureOverride(properties, "_CubeLeft");
-        Resources.Texture2D? cubeTop = GetTextureOverride(properties, "_CubeTop");
-        Resources.Texture2D? cubeBottom = GetTextureOverride(properties, "_CubeBottom");
-        Resources.Texture2D? cubeFront = GetTextureOverride(properties, "_CubeFront");
-        Resources.Texture2D? cubeBack = GetTextureOverride(properties, "_CubeBack");
+        // This runs for every material change. A material sets a handful of textures, so walk what is
+        // set instead of asking for every engine name in turn.
+        // Resolution order: recorded handle, material override, global texture, shader default.
+        if (properties != null)
+        {
+            properties.AddRecordedTextures(bindings, s_engineTextures);
+            foreach (string name in properties._textures.Keys)
+                if (s_engineTextures.Contains(name) && !bindings.ContainsKey(name))
+                    AddTextureBinding(bindings, name, GetTextureOverride(properties, name));
+        }
+
+        foreach (string name in s_engineGlobalTextures)
+            if (!bindings.ContainsKey(name)
+                && PropertyState.s_globalTextures.TryGetValue(name, out Resources.Texture2D? globalTexture)
+                && GetTextureOverride(properties, name) == null)
+                AddTextureBinding(bindings, name, globalTexture);
+
         Rendering.Shaders.ShaderProperty[]? defaults = shader != null ? shader.PropertyArray : null;
         if (defaults != null)
         {
-            for (int i = 0; i < defaults.Length; i++)
-            {
-                Rendering.Shaders.ShaderProperty property = defaults[i];
-                if (property.Name == "_MainTex" && mainTexture == null)
-                    mainTexture = property.Texture2DValue;
-                else if (property.Name == "_NormalTex" && normalTexture == null)
-                    normalTexture = property.Texture2DValue;
-                else if (property.Name == "_SurfaceTex" && surfaceTexture == null)
-                    surfaceTexture = property.Texture2DValue;
-                else if (property.Name == "_EmissionTex" && emissionTexture == null)
-                    emissionTexture = property.Texture2DValue;
-                else if (property.Name == "_ParallaxMap" && parallaxMapTexture == null)
-                    parallaxMapTexture = property.Texture2DValue;
-                else if (property.Name == "_TranslucencyMap" && translucencyMapTexture == null)
-                    translucencyMapTexture = property.Texture2DValue;
-                else if (property.Name == "_Lightmap" && lightmapTexture == null)
-                    lightmapTexture = property.Texture2DValue;
-                else if (property.Name == "_AnisoDirectionMap" && anisoDirectionTexture == null)
-                    anisoDirectionTexture = property.Texture2DValue;
-                else if (property.Name == "_Heightmap" && heightmapTexture == null) heightmapTexture = property.Texture2DValue;
-                else if (property.Name == "_Splatmap0" && splatmap0Texture == null) splatmap0Texture = property.Texture2DValue;
-                else if (property.Name == "_Splatmap1" && splatmap1Texture == null) splatmap1Texture = property.Texture2DValue;
-                else if (property.Name == "_HolesMap" && holesMapTexture == null) holesMapTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer0" && layer0Texture == null) layer0Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer0Normal" && layer0NormalTexture == null) layer0NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer1" && layer1Texture == null) layer1Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer1Normal" && layer1NormalTexture == null) layer1NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer2" && layer2Texture == null) layer2Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer2Normal" && layer2NormalTexture == null) layer2NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer3" && layer3Texture == null) layer3Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer3Normal" && layer3NormalTexture == null) layer3NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer4" && layer4Texture == null) layer4Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer4Normal" && layer4NormalTexture == null) layer4NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer5" && layer5Texture == null) layer5Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer5Normal" && layer5NormalTexture == null) layer5NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer6" && layer6Texture == null) layer6Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer6Normal" && layer6NormalTexture == null) layer6NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_Layer7" && layer7Texture == null) layer7Texture = property.Texture2DValue;
-                else if (property.Name == "_Layer7Normal" && layer7NormalTexture == null) layer7NormalTexture = property.Texture2DValue;
-                else if (property.Name == "_BloomTex" && bloomTexture == null)
-                    bloomTexture = property.Texture2DValue;
-                else if (property.Name == "_MotionVectorsTex" && motionVectorsTexture == null)
-                    motionVectorsTexture = property.Texture2DValue;
-                else if (property.Name == "_AdaptedTex" && adaptedTexture == null)
-                    adaptedTexture = property.Texture2DValue;
-                else if (property.Name == "_HistoryTex" && historyTexture == null)
-                    historyTexture = property.Texture2DValue;
-                else if (property.Name == "_FogCurrentTex" && fogCurrentTexture == null)
-                    fogCurrentTexture = property.Texture2DValue;
-                else if (property.Name == "_FogHistoryTex" && fogHistoryTexture == null)
-                    fogHistoryTexture = property.Texture2DValue;
-                else if (property.Name == "_FogTex" && fogTexture == null)
-                    fogTexture = property.Texture2DValue;
-                else if (property.Name == "_Noise" && noiseTexture == null)
-                    noiseTexture = property.Texture2DValue;
-                else if (property.Name == "_AOTex" && aoTexture == null)
-                    aoTexture = property.Texture2DValue;
-                else if (property.Name == "_PreviousBuffer" && previousBuffer == null)
-                    previousBuffer = property.Texture2DValue;
-                else if (property.Name == "_CameraMotionVectorsTexture" && cameraMotionVectorsTexture == null)
-                    cameraMotionVectorsTexture = property.Texture2DValue;
-                else if (property.Name == "_CameraDepthTexture" && cameraDepthTexture == null)
-                    cameraDepthTexture = property.Texture2DValue;
-                else if (property.Name == "_CameraNormalsTexture" && cameraNormalsTexture == null)
-                    cameraNormalsTexture = property.Texture2DValue;
-                else if (property.Name == "_HorizR" && horizRTexture == null)
-                    horizRTexture = property.Texture2DValue;
-                else if (property.Name == "_BlurredTex" && blurredTexture == null)
-                    blurredTexture = property.Texture2DValue;
-                else if (property.Name == "_RayCast" && rayCastTexture == null)
-                    rayCastTexture = property.Texture2DValue;
-                else if (property.Name == "_Scene0" && scene0Texture == null)
-                    scene0Texture = property.Texture2DValue;
-                else if (property.Name == "_Scene1" && scene1Texture == null)
-                    scene1Texture = property.Texture2DValue;
-                else if (property.Name == "_Scene2" && scene2Texture == null)
-                    scene2Texture = property.Texture2DValue;
-                else if (property.Name == "_Scene3" && scene3Texture == null)
-                    scene3Texture = property.Texture2DValue;
-                else if (property.Name == "_Scene4" && scene4Texture == null)
-                    scene4Texture = property.Texture2DValue;
-                else if (property.Name == "_ReflectionBuffer" && reflectionBuffer == null)
-                    reflectionBuffer = property.Texture2DValue;
-                else if (property.Name == "_AreaTex" && areaTexture == null)
-                    areaTexture = property.Texture2DValue;
-                else if (property.Name == "_SearchTex" && searchTexture == null)
-                    searchTexture = property.Texture2DValue;
-                else if (property.Name == "_BlendTex" && blendTexture == null)
-                    blendTexture = property.Texture2DValue;
-                else if (property.Name == "_LUTTex" && lutTexture == null)
-                    lutTexture = property.Texture2DValue;
-                else if (property.Name == "_CubeRight" && cubeRight == null)
-                    cubeRight = property.Texture2DValue;
-                else if (property.Name == "_CubeLeft" && cubeLeft == null)
-                    cubeLeft = property.Texture2DValue;
-                else if (property.Name == "_CubeTop" && cubeTop == null)
-                    cubeTop = property.Texture2DValue;
-                else if (property.Name == "_CubeBottom" && cubeBottom == null)
-                    cubeBottom = property.Texture2DValue;
-                else if (property.Name == "_CubeFront" && cubeFront == null)
-                    cubeFront = property.Texture2DValue;
-                else if (property.Name == "_CubeBack" && cubeBack == null)
-                    cubeBack = property.Texture2DValue;
-            }
+            foreach (Rendering.Shaders.ShaderProperty property in defaults)
+                if (property.Texture2DValue is { } defaultTexture
+                    && !bindings.ContainsKey(property.Name)
+                    && s_engineTextures.Contains(property.Name)
+                    && !s_engineTexturesWithoutDefault.Contains(property.Name)
+                    && !HasTextureOverrideOrGlobal(properties, property.Name))
+                    AddTextureBinding(bindings, property.Name, defaultTexture);
         }
-
-        AddTextureBinding(bindings, "_MainTex", mainTexture, properties);
-        AddTextureBinding(bindings, "_NormalTex", normalTexture, properties);
-        AddTextureBinding(bindings, "_SurfaceTex", surfaceTexture, properties);
-        AddTextureBinding(bindings, "_EmissionTex", emissionTexture, properties);
-        AddTextureBinding(bindings, "_ParallaxMap", parallaxMapTexture, properties);
-        AddTextureBinding(bindings, "_TranslucencyMap", translucencyMapTexture, properties);
-        AddTextureBinding(bindings, "_Lightmap", lightmapTexture, properties);
-        AddTextureBinding(bindings, "_LightmapDir", lightmapDirTexture, properties);
-        AddTextureBinding(bindings, "_ShadowMask", shadowMaskTexture, properties);
-        AddTextureBinding(bindings, "_AnisoDirectionMap", anisoDirectionTexture, properties);
-        AddTextureBinding(bindings, "_Heightmap", heightmapTexture, properties);
-        AddTextureBinding(bindings, "_Splatmap0", splatmap0Texture, properties);
-        AddTextureBinding(bindings, "_Splatmap1", splatmap1Texture, properties);
-        AddTextureBinding(bindings, "_HolesMap", holesMapTexture, properties);
-        AddTextureBinding(bindings, "_Layer0", layer0Texture, properties);
-        AddTextureBinding(bindings, "_Layer0Normal", layer0NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer1", layer1Texture, properties);
-        AddTextureBinding(bindings, "_Layer1Normal", layer1NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer2", layer2Texture, properties);
-        AddTextureBinding(bindings, "_Layer2Normal", layer2NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer3", layer3Texture, properties);
-        AddTextureBinding(bindings, "_Layer3Normal", layer3NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer4", layer4Texture, properties);
-        AddTextureBinding(bindings, "_Layer4Normal", layer4NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer5", layer5Texture, properties);
-        AddTextureBinding(bindings, "_Layer5Normal", layer5NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer6", layer6Texture, properties);
-        AddTextureBinding(bindings, "_Layer6Normal", layer6NormalTexture, properties);
-        AddTextureBinding(bindings, "_Layer7", layer7Texture, properties);
-        AddTextureBinding(bindings, "_Layer7Normal", layer7NormalTexture, properties);
-        AddTextureBinding(bindings, "_BloomTex", bloomTexture, properties);
-        AddTextureBinding(bindings, "_MotionVectorsTex", motionVectorsTexture, properties);
-        AddTextureBinding(bindings, "_AdaptedTex", adaptedTexture, properties);
-        AddTextureBinding(bindings, "_HistoryTex", historyTexture, properties);
-        AddTextureBinding(bindings, "_FogCurrentTex", fogCurrentTexture, properties);
-        AddTextureBinding(bindings, "_FogHistoryTex", fogHistoryTexture, properties);
-        AddTextureBinding(bindings, "_FogTex", fogTexture, properties);
-        AddTextureBinding(bindings, "_StaticLightData", staticLightDataTexture, properties);
-        AddTextureBinding(bindings, "_StaticLightNodes", staticLightNodesTexture, properties);
-        AddTextureBinding(bindings, "_DynamicLightData", dynamicLightDataTexture, properties);
-        AddTextureBinding(bindings, "_DynamicLightNodes", dynamicLightNodesTexture, properties);
-        AddTextureBinding(bindings, "_ShadowAtlas", shadowAtlasTexture, properties);
-        AddTextureBinding(bindings, "_ScreenSpaceShadowmap", screenSpaceShadowmap, properties);
-        AddTextureBinding(bindings, "_LightCookieMain", lightCookieMainTexture, properties);
-        AddTextureBinding(bindings, "_LightCookieAtlas", lightCookieAtlasTexture, properties);
-        AddTextureBinding(bindings, "_Noise", noiseTexture, properties);
-        AddTextureBinding(bindings, "_AOTex", aoTexture, properties);
-        AddTextureBinding(bindings, "_PreviousBuffer", previousBuffer, properties);
-        AddTextureBinding(bindings, "_CameraMotionVectorsTexture", cameraMotionVectorsTexture, properties);
-        AddTextureBinding(bindings, "_CameraDepthTexture", cameraDepthTexture, properties);
-        AddTextureBinding(bindings, "_CameraNormalsTexture", cameraNormalsTexture, properties);
-        AddTextureBinding(bindings, "_HorizR", horizRTexture, properties);
-        AddTextureBinding(bindings, "_BlurredTex", blurredTexture, properties);
-        AddTextureBinding(bindings, "_RayCast", rayCastTexture, properties);
-        AddTextureBinding(bindings, "_Scene0", scene0Texture, properties);
-        AddTextureBinding(bindings, "_Scene1", scene1Texture, properties);
-        AddTextureBinding(bindings, "_Scene2", scene2Texture, properties);
-        AddTextureBinding(bindings, "_Scene3", scene3Texture, properties);
-        AddTextureBinding(bindings, "_Scene4", scene4Texture, properties);
-        AddTextureBinding(bindings, "_ReflectionBuffer", reflectionBuffer, properties);
-        AddTextureBinding(bindings, "_AreaTex", areaTexture, properties);
-        AddTextureBinding(bindings, "_SearchTex", searchTexture, properties);
-        AddTextureBinding(bindings, "_BlendTex", blendTexture, properties);
-        AddTextureBinding(bindings, "_LUTTex", lutTexture, properties);
-        AddTextureBinding(bindings, "_CubeRight", cubeRight, properties);
-        AddTextureBinding(bindings, "_CubeLeft", cubeLeft, properties);
-        AddTextureBinding(bindings, "_CubeTop", cubeTop, properties);
-        AddTextureBinding(bindings, "_CubeBottom", cubeBottom, properties);
-        AddTextureBinding(bindings, "_CubeFront", cubeFront, properties);
-        AddTextureBinding(bindings, "_CubeBack", cubeBack, properties);
 
         // Generic fallback (N2): bind every sampler slot the shader *declares* that the
         // whitelist above did not already bind. Resolution order — material PropertyState
@@ -1316,6 +1128,14 @@ internal static class MaterialUniformPacking
                 return property.TextureCubeValue;
         }
         return null;
+    }
+
+    /// <summary>Make <paramref name="target"/> hold exactly what <paramref name="source"/> holds.</summary>
+    public static void CopyTextureBindings(Dictionary<string, GraphicsTexture> source, Dictionary<string, GraphicsTexture> target)
+    {
+        target.Clear();
+        foreach (KeyValuePair<string, GraphicsTexture> binding in source)
+            target[binding.Key] = binding.Value;
     }
 
     public static void ClearTextureBindings(Dictionary<string, GraphicsTexture> bindings)
@@ -3370,6 +3190,12 @@ internal static class MaterialUniformPacking
             mainColor = new Float4(color.R, color.G, color.B, color.A);
     }
 
+    private static Resources.Texture2D? GetTextureOverrideOrGlobal(PropertyState? properties, string name)
+    {
+        return GetTextureOverride(properties, name) ??
+            (PropertyState.s_globalTextures.TryGetValue(name, out Resources.Texture2D texture) ? texture : null);
+    }
+
     private static Resources.Texture2D? GetTextureOverride(PropertyState? properties, string name)
     {
         if (properties != null && properties._textures.TryGetValue(name, out var texture))
@@ -3382,10 +3208,14 @@ internal static class MaterialUniformPacking
         return null;
     }
 
-    private static Resources.Texture2D? GetTextureOverrideOrGlobal(PropertyState? properties, string name)
+    // True when the texture is chosen but has no GPU handle yet: the slot stays empty rather than
+    // showing the shader default for a moment.
+    private static bool HasTextureOverrideOrGlobal(PropertyState? properties, string name)
     {
-        return GetTextureOverride(properties, name) ??
-            (PropertyState.s_globalTextures.TryGetValue(name, out Resources.Texture2D texture) ? texture : null);
+        if (GetTextureOverride(properties, name) != null)
+            return true;
+        return Array.IndexOf(s_engineGlobalTextures, name) >= 0
+            && PropertyState.s_globalTextures.TryGetValue(name, out Resources.Texture2D? texture) && texture != null;
     }
 
     private static float GetPropertyFloat(PropertyState? properties, string name, float defaultValue = 0f)

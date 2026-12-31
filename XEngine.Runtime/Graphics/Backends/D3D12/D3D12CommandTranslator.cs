@@ -4013,7 +4013,7 @@ internal sealed unsafe class D3D12CommandTranslator
         _textureDecodeOverrides.Clear();
         ShaderBindingSlot[]? textureSlots = _currentShader?.Bytecode?.BindingLayout?.Textures;
         Rendering.MaterialUniformPacking.ApplyTextureBindings(_materialTextures, _materialProperties, _materialShader, textureSlots);
-        Rendering.MaterialUniformPacking.ApplyTextureBindings(_textures, _materialProperties, _materialShader, textureSlots);
+        Rendering.MaterialUniformPacking.CopyTextureBindings(_materialTextures, _textures);
         if (_usesTextureSampling && textureSlots != null)
             for (int i = 0; i < textureSlots.Length; i++)
             {

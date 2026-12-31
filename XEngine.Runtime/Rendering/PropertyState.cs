@@ -611,6 +611,16 @@ public partial class PropertyState
         }
     }
 
+    /// <summary>Bind the recorded 2D textures whose names are in <paramref name="names"/>.</summary>
+    internal void AddRecordedTextures(Dictionary<string, GraphicsTexture> bindings, IReadOnlySet<string> names)
+    {
+        if (_recordedTextureHandles == null)
+            return;
+        foreach (KeyValuePair<(TextureType Type, string Name), RecordedTextureBinding> item in _recordedTextureHandles)
+            if (item.Key.Type == TextureType.Texture2D && names.Contains(item.Key.Name))
+                bindings[item.Key.Name] = item.Value.Handle;
+    }
+
     internal bool TryGetRecordedTextureHandle(TextureType type, string name, out GraphicsTexture? handle)
     {
         handle = null;

@@ -5791,7 +5791,7 @@ internal sealed unsafe class VulkanCommandTranslator
         // must see it or the vertex shader samples whatever the descriptor happens to hold.
         Rendering.PropertyState? effective = EffectiveTextureProperties;
         Rendering.MaterialUniformPacking.ApplyTextureBindings(_materialTextures, effective, _materialShader, textureSlots);
-        Rendering.MaterialUniformPacking.ApplyTextureBindings(_textures, effective, _materialShader, textureSlots);
+        Rendering.MaterialUniformPacking.CopyTextureBindings(_materialTextures, _textures);
         if (_usesTextureSampling && textureSlots != null)
             for (int i = 0; i < textureSlots.Length; i++)
             {

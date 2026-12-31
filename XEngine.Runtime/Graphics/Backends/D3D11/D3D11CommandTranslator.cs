@@ -3506,7 +3506,7 @@ internal sealed unsafe class D3D11CommandTranslator
         _textureDecodeOverrides.Clear();
         ShaderBindingSlot[]? textureSlots = _currentShader?.Bytecode?.BindingLayout?.Textures;
         MaterialUniformPacking.ApplyTextureBindings(_materialTextures, _materialProperties, _materialShader, textureSlots);
-        MaterialUniformPacking.ApplyTextureBindings(_textures, _materialProperties, _materialShader, textureSlots);
+        MaterialUniformPacking.CopyTextureBindings(_materialTextures, _textures);
         if (_usesTextureSampling && textureSlots != null)
         {
             for (int i = 0; i < textureSlots.Length; i++)
