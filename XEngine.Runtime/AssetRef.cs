@@ -67,7 +67,7 @@ public struct AssetRef<T> : IAssetRef, ISerializable where T : EngineObject
                 // Touched even on this already-cached fast path: an idle-timeout sweep only knows
                 // a GUID is in use if something says so, and the database's own resolve path
                 // (TryGetLoaded/SetLoaded) is bypassed entirely once instance is already cached.
-                AssetDatabase.Touch(AssetID);
+                Touch();
                 return ReadyInstance();
             }
 
@@ -164,7 +164,7 @@ public struct AssetRef<T> : IAssetRef, ISerializable where T : EngineObject
         if (instance.IsValid())
         {
             if (instance is Texture2D texture) texture.CompleteUpload();
-            AssetDatabase.Touch(AssetID);
+            Touch();
             return;
         }
 
@@ -188,7 +188,13 @@ public struct AssetRef<T> : IAssetRef, ISerializable where T : EngineObject
     /// reference) and still want to protect it from the idle-timeout eviction sweep. A no-op for a
     /// runtime resource with no AssetID.
     /// </summary>
-    public void Touch() => AssetDatabase.Touch(AssetID);
+    public void Touch()
+    {
+        if (instance.IsValid() && instance.AssetID != Guid.Empty)
+            instance.TouchAsset();
+        else
+            AssetDatabase.Touch(assetID);
+    }
 
     /// <summary>Pin this asset resident for as long as <paramref name="scene"/> stays loaded -
     /// released automatically when that scene disposes.</summary>

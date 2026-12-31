@@ -28,7 +28,7 @@ public abstract class Texture : EngineObject
     internal GraphicsTexture? GetLiveHandle()
     {
         if (!IsReadyForRendering) return null;
-        AssetDatabase.Touch(AssetID);
+        TouchAsset();
         return _handle;
     }
 

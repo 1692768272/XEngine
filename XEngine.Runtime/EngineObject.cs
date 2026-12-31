@@ -130,8 +130,28 @@ public abstract partial class EngineObject : IDisposable
                 ".Touch()) instead of a raw field, or use AssetDatabase.LockToScene/LockPermanent " +
                 "for something that must survive being unused for a while.");
 
-        if (AssetID != Guid.Empty)
-            AssetDatabase.Touch(AssetID);
+        TouchAsset();
+    }
+
+    // Accessors call this many times per frame for the same asset, and every asset access goes through
+    // it. Idle eviction works on whole seconds, so one report per 100 ms says the same thing without a
+    // clock read plus two concurrent dictionary lookups each time.
+    private const long TouchIntervalMilliseconds = 100;
+    private long _nextTouch;
+    private int _touchEpoch;
+
+    /// <summary>Record that this asset is in use. Cheap enough for per-draw code.</summary>
+    internal void TouchAsset()
+    {
+        if (AssetID == Guid.Empty)
+            return;
+        long now = Environment.TickCount64;
+        int epoch = AssetDatabase.TouchEpoch;
+        if (now < _nextTouch && epoch == _touchEpoch)
+            return;
+        _nextTouch = now + TouchIntervalMilliseconds;
+        _touchEpoch = epoch;
+        AssetDatabase.Touch(AssetID);
     }
 
     public override string ToString() => Name;

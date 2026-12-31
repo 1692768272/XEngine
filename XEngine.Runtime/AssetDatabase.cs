@@ -153,6 +153,11 @@ public static class AssetDatabase
     // replacement node - the single largest allocator in the lit render loop (per-draw
     // material/mesh/texture AssetRef resolution all touch their GUIDs).
     private static readonly ConcurrentDictionary<Guid, long> _lastTouched = new();
+
+    // Bumped whenever recorded activity is thrown away, so objects report again at their next use
+    // instead of trusting a report that no longer exists.
+    private static int _touchEpoch;
+    internal static int TouchEpoch => Volatile.Read(ref _touchEpoch);
     private static long _pausedIdleTicks;
 
     internal static long EffectiveIdleClockTicks => DateTime.UtcNow.Ticks - Interlocked.Read(ref _pausedIdleTicks);
@@ -233,10 +238,18 @@ public static class AssetDatabase
     }
 
     /// <summary>Drop tracking for a GUID's family once it's evicted/disposed.</summary>
-    internal static void Forget(Guid guid) => _lastTouched.TryRemove(Resolve(guid), out _);
+    internal static void Forget(Guid guid)
+    {
+        _lastTouched.TryRemove(Resolve(guid), out _);
+        Interlocked.Increment(ref _touchEpoch);
+    }
 
     /// <summary>Test-only: make a GUID's family appear idle regardless of real elapsed time.</summary>
-    internal static void ForceIdle(Guid guid) => _lastTouched[Resolve(guid)] = DateTime.MinValue.Ticks;
+    internal static void ForceIdle(Guid guid)
+    {
+        _lastTouched[Resolve(guid)] = DateTime.MinValue.Ticks;
+        Interlocked.Increment(ref _touchEpoch);
+    }
 
     #endregion
 
@@ -353,6 +366,7 @@ public static class AssetDatabase
     internal static void ClearForTests()
     {
         _lastTouched.Clear();
+        Interlocked.Increment(ref _touchEpoch);
         _stackTraceCaptureEnabled.Clear();
         _lastTouchStackTraces.Clear();
         lock (_lockGate)
