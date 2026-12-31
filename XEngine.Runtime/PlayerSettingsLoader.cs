@@ -98,12 +98,23 @@ public static class PlayerSettingsLoader
         if (!Directory.Exists(directory))
         {
             Debug.LogWarning($"[PlayerSettings] Settings directory not found: {directory}");
-            yield break;
+            return System.Linq.Enumerable.Empty<bool>().GetEnumerator();
         }
-        EchoObject? ReadFile(string name) => Read(directory, name);
-        var quality = ReadFile("Quality");
-        var graphics = ReadFile("Graphics");
-        var physics = ReadFile("Physics");
+        return PrepareStartup(name => Read(directory, name));
+    }
+
+    // The same steps for players whose settings stay inside the package, e.g. an APK.
+    internal static IEnumerator<bool> PrepareStartup(IAssetStreamProvider provider, string settingsDirectory = "Settings")
+    {
+        string prefix = settingsDirectory.TrimEnd('/', '\\');
+        return PrepareStartup(name => Read(provider, prefix, name));
+    }
+
+    private static IEnumerator<bool> PrepareStartup(Func<string, EchoObject?> read)
+    {
+        var quality = read("Quality");
+        var graphics = read("Graphics");
+        var physics = read("Physics");
         var ids = new HashSet<Guid>();
         void Request(EchoObject? settings, string key)
         {
@@ -116,11 +127,11 @@ public static class PlayerSettingsLoader
         Request(graphics, "DefaultPipeline");
         Request(graphics, "PipelineGlobalSettings");
         Request(physics, "DefaultMaterial");
-        ApplyAudio(ReadFile);
-        ApplyTime(ReadFile);
-        ApplyTagsAndLayers(ReadFile);
-        ApplyGeneral(ReadFile);
-        ApplyPlayer(ReadFile);
+        ApplyAudio(read);
+        ApplyTime(read);
+        ApplyTagsAndLayers(read);
+        ApplyGeneral(read);
+        ApplyPlayer(read);
         foreach (var id in ids)
         {
             while (AssetLoader.IsPending(id)) yield return true;

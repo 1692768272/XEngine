@@ -642,6 +642,7 @@ internal static class AndroidNativeAotManagedPlayerSource
 
                             var game = new XEngineAndroidNativeAotGame(
                                 _assetBackend,
+                                _assetProvider,
                                 new Guid("{{defaultSceneGuid}}"),
                                 [{{managedAssemblyNames}}]);
                             game.InitializePlatformHost({{label}}, 1, 1);
@@ -906,15 +907,18 @@ internal static class AndroidNativeAotManagedPlayerSource
                 private sealed class XEngineAndroidNativeAotGame : XEngine.Runtime.Game
                 {
                     private readonly PlayerAssetBackendBase? _assetBackend;
+                    private readonly IAssetStreamProvider? _settingsProvider;
                     private readonly Guid _expectedSceneGuid;
                     private readonly string[] _managedAssemblyNames;
 
                     internal XEngineAndroidNativeAotGame(
                         PlayerAssetBackendBase? assetBackend,
+                        IAssetStreamProvider? settingsProvider,
                         Guid expectedSceneGuid,
                         string[] managedAssemblyNames)
                     {
                         _assetBackend = assetBackend;
+                        _settingsProvider = settingsProvider;
                         _expectedSceneGuid = expectedSceneGuid;
                         _managedAssemblyNames = managedAssemblyNames;
                     }
@@ -947,7 +951,7 @@ internal static class AndroidNativeAotManagedPlayerSource
                             return;
                         }
 
-                        _assetBackend.LoadInitialSceneAsync(sceneGuid);
+                        _assetBackend.LoadInitialSceneWithSettingsAsync(sceneGuid, _settingsProvider!);
                     }
 
                     public override void OnUpdate(XEngine.Runtime.Resources.Scene? scene)

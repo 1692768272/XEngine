@@ -4,6 +4,8 @@
 using System;
 using System.Collections.Generic;
 
+using XEngine.Runtime.AssetStreaming;
+
 using Scene = XEngine.Runtime.Resources.Scene;
 
 namespace XEngine.Runtime;
@@ -28,9 +30,17 @@ public abstract class PlayerAssetBackendBase : AssetBackendBase, IDisposable
 
     /// <summary>Interleave startup settings with background scene I/O.</summary>
     public void LoadInitialSceneWithSettingsAsync(Guid sceneGuid, string settingsDirectory)
-        => StartInitialScene(sceneGuid, null, settingsDirectory);
+    {
+        PlayerSettingsLoader.ApplyAssetConfig(settingsDirectory);
+        StartInitialScene(sceneGuid, null, PlayerSettingsLoader.PrepareStartup(settingsDirectory));
+    }
 
-    private void StartInitialScene(Guid sceneGuid, Action? onFinished, string? settingsDirectory)
+    /// <summary>Interleave startup settings that stay inside the package, e.g. an APK, with
+    /// background scene I/O. The host applies the asset config itself when it mounts the provider.</summary>
+    public void LoadInitialSceneWithSettingsAsync(Guid sceneGuid, IAssetStreamProvider settingsProvider)
+        => StartInitialScene(sceneGuid, null, PlayerSettingsLoader.PrepareStartup(settingsProvider));
+
+    private void StartInitialScene(Guid sceneGuid, Action? onFinished, IEnumerator<bool>? startupSteps)
     {
         if (AssetDatabase.Current != this)
             throw new InvalidOperationException("Install the player backend before starting a scene.");
@@ -40,10 +50,9 @@ public abstract class PlayerAssetBackendBase : AssetBackendBase, IDisposable
             onFinished?.Invoke();
             return;
         }
-        if (settingsDirectory != null) PlayerSettingsLoader.ApplyAssetConfig(settingsDirectory);
         var load = Scene.LoadSceneAsync(sceneGuid);
         load.IsInitialPlayerScene = true;
-        if (settingsDirectory != null) load.StartupSteps = PlayerSettingsLoader.PrepareStartup(settingsDirectory);
+        load.StartupSteps = startupSteps;
         var awaiter = load.GetAwaiter();
         awaiter.OnCompleted(() =>
         {

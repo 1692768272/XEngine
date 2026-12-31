@@ -613,6 +613,7 @@ internal static partial class AndroidPlayerProjectGenerator
         string label = JsonSerializer.Serialize(options.ApplicationLabel);
         string declaredPermissions = JsonSerializer.Serialize(permissions);
         string assetBackend = string.IsNullOrWhiteSpace(options.AssetPayloadDirectory) ? "null" : "_assetBackend";
+        string settingsProvider = string.IsNullOrWhiteSpace(options.AssetPayloadDirectory) ? "null" : "_assetProvider";
         string expectedSceneGuid = options.DefaultSceneGuid == Guid.Empty
             ? "Guid.Empty"
             : $"new Guid(\"{options.DefaultSceneGuid:D}\")";
@@ -742,6 +743,7 @@ internal static partial class AndroidPlayerProjectGenerator
                         setTargetFrameRate: ApplySurfaceTargetFrameRate);
                     _game = new XEngineAndroidGame(
                         {{assetBackend}},
+                        {{settingsProvider}},
                         {{expectedSceneGuid}},
                         [{{managedAssemblies}}]);
                     _game.InitializePlatformHost({{label}}, 1, 1);
@@ -1615,15 +1617,18 @@ internal static partial class AndroidPlayerProjectGenerator
             internal sealed class XEngineAndroidGame : XEngine.Runtime.Game
             {
                 private readonly XEngine.Runtime.PlayerAssetBackendBase? _assetBackend;
+                private readonly XEngine.Runtime.AssetStreaming.IAssetStreamProvider? _settingsProvider;
                 private readonly Guid _expectedSceneGuid;
                 private readonly string[] _managedAssemblyNames;
 
                 internal XEngineAndroidGame(
                     XEngine.Runtime.PlayerAssetBackendBase? assetBackend,
+                    XEngine.Runtime.AssetStreaming.IAssetStreamProvider? settingsProvider,
                     Guid expectedSceneGuid,
                     string[] managedAssemblyNames)
                 {
                     _assetBackend = assetBackend;
+                    _settingsProvider = settingsProvider;
                     _expectedSceneGuid = expectedSceneGuid;
                     _managedAssemblyNames = managedAssemblyNames;
                 }
@@ -1672,7 +1677,7 @@ internal static partial class AndroidPlayerProjectGenerator
                         return;
                     }
 
-                    _assetBackend.LoadInitialSceneAsync(sceneGuid);
+                    _assetBackend.LoadInitialSceneWithSettingsAsync(sceneGuid, _settingsProvider!);
                 }
 
                 public override void OnUpdate(XEngine.Runtime.Resources.Scene? scene)
