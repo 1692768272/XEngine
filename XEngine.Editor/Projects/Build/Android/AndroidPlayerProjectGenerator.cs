@@ -135,6 +135,7 @@ internal sealed class AndroidPlayerProjectOptions
     public int TargetSdkVersion { get; init; } = 37;
     public AndroidScreenOrientation ScreenOrientation { get; init; } = AndroidScreenOrientation.Unspecified;
     public bool ResizableActivity { get; init; } = true;
+    public bool ShowStatusBar { get; init; }
     public bool ImmersiveMode { get; init; }
     public IReadOnlyList<string> AdditionalPermissions { get; init; } = Array.Empty<string>();
     public AndroidOutputMode OutputMode { get; init; } = AndroidOutputMode.ExportProject;
@@ -289,7 +290,7 @@ internal static partial class AndroidPlayerProjectGenerator
             .ConfigureAwait(false);
         await WriteTextAsync(readmePath, CreateReadme(options, assemblyName), cancellationToken).ConfigureAwait(false);
         await WriteLauncherIconAsync(root, options.ApplicationIconPath, cancellationToken).ConfigureAwait(false);
-        await WriteDefaultThemesAsync(root, cancellationToken).ConfigureAwait(false);
+        await WriteDefaultThemesAsync(root, options, cancellationToken).ConfigureAwait(false);
 
         bool includesShaderPackage = !string.IsNullOrWhiteSpace(options.ShaderPackageDirectory);
         if (includesShaderPackage)
@@ -781,6 +782,7 @@ internal static partial class AndroidPlayerProjectGenerator
                     ConfigureAudioHost();
                     ConfigureGamepadHost();
                     ConfigureEdgeToEdge();
+                    ConfigureSystemBars();
                     _surfaceView = new XEngineSurfaceView(this, _host);
                     _surfaceView.Holder!.AddCallback(this);
                     SetContentView(_surfaceView);
@@ -1119,6 +1121,32 @@ internal static partial class AndroidPlayerProjectGenerator
                         decorView.SystemUiVisibility = (StatusBarVisibility)(SystemUiFlags.LayoutStable |
                             SystemUiFlags.LayoutFullscreen |
                             SystemUiFlags.LayoutHideNavigation);
+                    }
+                }
+
+                // The surface also covers the cutout and shows through both system bars; the game keeps
+                // its UI clear of them through the safe area.
+                private void ConfigureSystemBars()
+                {
+                    if (Window == null)
+                        return;
+                    if (OperatingSystem.IsAndroidVersionAtLeast(28) && Window.Attributes is { } attributes)
+                    {
+                        attributes.LayoutInDisplayCutoutMode = OperatingSystem.IsAndroidVersionAtLeast(30)
+                            ? LayoutInDisplayCutoutMode.Always
+                            : LayoutInDisplayCutoutMode.ShortEdges;
+                        Window.Attributes = attributes;
+                    }
+                    Window.AddFlags(WindowManagerFlags.DrawsSystemBarBackgrounds);
+                    if (!OperatingSystem.IsAndroidVersionAtLeast(35))
+                    {
+                        Window.SetStatusBarColor(global::Android.Graphics.Color.Transparent);
+                        Window.SetNavigationBarColor(global::Android.Graphics.Color.Transparent);
+                    }
+                    if (OperatingSystem.IsAndroidVersionAtLeast(29))
+                    {
+                        Window.StatusBarContrastEnforced = false;
+                        Window.NavigationBarContrastEnforced = false;
                     }
                 }
 
@@ -2634,16 +2662,24 @@ internal static partial class AndroidPlayerProjectGenerator
         await source.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task WriteDefaultThemesAsync(string projectRoot, CancellationToken cancellationToken)
+    /// <summary>Framework theme shared by both Android hosts.</summary>
+    internal static string GetBaseTheme(AndroidPlayerProjectOptions options) => options.ShowStatusBar
+        ? "@android:style/Theme.Material.NoActionBar"
+        : "@android:style/Theme.Material.NoActionBar.Fullscreen";
+
+    private static async Task WriteDefaultThemesAsync(
+        string projectRoot,
+        AndroidPlayerProjectOptions options,
+        CancellationToken cancellationToken)
     {
         // Single base theme pair. Do NOT add a values-v31 override on the framework
         // Theme.SplashScreen/postSplashScreenTheme here: the locked Unity-derived Android SDK
         // ships platform jars with a trimmed resources.arsc that lacks those symbols, and aapt2
         // link fails with APT2260 ("resource android:style/Theme.SplashScreen not found").
-        const string baseStyles = """
+        string baseStyles = $$"""
             <?xml version="1.0" encoding="utf-8"?>
             <resources>
-              <style name="Theme.XEngine.App" parent="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+              <style name="Theme.XEngine.App" parent="{{GetBaseTheme(options)}}" />
               <style name="Theme.XEngine.Splash" parent="@style/Theme.XEngine.App" />
             </resources>
             """;

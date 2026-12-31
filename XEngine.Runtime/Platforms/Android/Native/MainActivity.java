@@ -6,6 +6,7 @@ package __XENGINE_APPLICATION_ID__;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.hardware.input.InputManager;
 import android.media.AudioAttributes;
@@ -27,7 +28,9 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -92,10 +95,10 @@ public final class MainActivity extends Activity implements
 
         configureAudioHost();
         configureGamepadHost();
-        configureEdgeToEdge();
 
         surfaceView = new XEngineSurfaceView(this);
         surfaceView.getHolder().addCallback(this);
+        configureEdgeToEdge();
         setContentView(surfaceView);
         registerBackCallback();
     }
@@ -393,14 +396,37 @@ public final class MainActivity extends Activity implements
     }
 
     private void configureEdgeToEdge() {
-        if (getWindow() == null) {
+        Window window = getWindow();
+        if (window == null) {
             return;
         }
-        View decor = getWindow().getDecorView();
-        if (decor == null) {
-            return;
+        // The surface covers the whole window, system bars and cutout included. The game keeps its UI
+        // clear of them through the safe area, so insets, touches and pixels share one origin and size.
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false);
+        } else {
+            window.getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
-        decor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams attributes = window.getAttributes();
+            attributes.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            window.setAttributes(attributes);
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        // Listen on the surface, not the decor view: the decor can be taller than the surface, and
+        // reporting its size scaled every touch towards the top of the screen.
+        surfaceView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 if (playerCreated && insets != null) {
@@ -420,6 +446,13 @@ public final class MainActivity extends Activity implements
                         top = insets.getSystemWindowInsetTop();
                         right = insets.getSystemWindowInsetRight();
                         bottom = insets.getSystemWindowInsetBottom();
+                        if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+                            // Before Android 11 the system window insets leave the cutout out.
+                            left = Math.max(left, insets.getDisplayCutout().getSafeInsetLeft());
+                            top = Math.max(top, insets.getDisplayCutout().getSafeInsetTop());
+                            right = Math.max(right, insets.getDisplayCutout().getSafeInsetRight());
+                            bottom = Math.max(bottom, insets.getDisplayCutout().getSafeInsetBottom());
+                        }
                     }
                     int vw = Math.max(1, v.getWidth());
                     int vh = Math.max(1, v.getHeight());

@@ -129,7 +129,7 @@ internal static class AndroidNativeAotProjectGenerator
                 CreateManifest(options, permissions),
                 cancellationToken)
             .ConfigureAwait(false);
-        await WriteDefaultThemesAsync(root, cancellationToken).ConfigureAwait(false);
+        await WriteDefaultThemesAsync(root, options, cancellationToken).ConfigureAwait(false);
         await CopyLauncherIconAsync(options.ApplicationIconPath, root, cancellationToken).ConfigureAwait(false);
         await AndroidNativeAotHostSource.WriteToAsync(root, options.ApplicationId, cancellationToken).ConfigureAwait(false);
 
@@ -374,12 +374,15 @@ internal static class AndroidNativeAotProjectGenerator
         </Project>
         """;
 
-    private static async Task WriteDefaultThemesAsync(string projectRoot, CancellationToken cancellationToken)
+    private static async Task WriteDefaultThemesAsync(
+        string projectRoot,
+        AndroidPlayerProjectOptions options,
+        CancellationToken cancellationToken)
     {
-        const string baseStyles = """
+        string baseStyles = $$"""
             <?xml version="1.0" encoding="utf-8"?>
             <resources>
-              <style name="Theme.XEngine.App" parent="@android:style/Theme.Material.NoActionBar.Fullscreen" />
+              <style name="Theme.XEngine.App" parent="{{AndroidPlayerProjectGenerator.GetBaseTheme(options)}}" />
               <style name="Theme.XEngine.Splash" parent="@style/Theme.XEngine.App" />
             </resources>
             """;

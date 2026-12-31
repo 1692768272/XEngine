@@ -94,6 +94,11 @@ public class AndroidBuildProfile : PlatformBuildProfile
     /// <summary>Whether Android may resize this Activity for multi-window and larger displays.</summary>
     public bool ResizableActivity = true;
 
+    /// <summary>
+    /// Keeps the system status bar (time, battery, signal) visible. The game still draws behind it and
+    /// reads its height from the safe area.
+    /// </summary>
+    public bool ShowStatusBar;
     /// <summary>Hide system bars in the CoreCLR player. An edge swipe still reveals them.</summary>
     public bool ImmersiveMode;
 
@@ -228,6 +233,9 @@ public class AndroidBuildProfile : PlatformBuildProfile
             Origami.Checkbox(paper, "and_resizable_v", ResizableActivity,
                 value => { ResizableActivity = value; persist(); }).NoLabel().Show(), separator: false);
 
+        EditorGUI.SettingsRow(paper, "and_status_bar", "Show Status Bar", () =>
+            Origami.Checkbox(paper, "and_status_bar_v", ShowStatusBar,
+                value => { ShowStatusBar = value; persist(); }).NoLabel().Show(), separator: false);
         if (RuntimeBackend == AndroidRuntimeBackend.CoreCLR)
         {
             EditorGUI.SettingsRow(paper, "and_immersive", "Immersive Mode", () =>
@@ -648,6 +656,7 @@ public class AndroidBuildProfile : PlatformBuildProfile
         VersionCode = 1;
         MinSdkVersion = 24;
         TargetSdkVersion = 37;
+        ShowStatusBar = false;
         MaxPackageSizeMiB = 0;
         MaxManagedSizeMiB = 0;
         MaxNativeSizeMiB = 0;
