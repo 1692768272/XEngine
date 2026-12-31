@@ -667,10 +667,21 @@ internal static partial class AndroidPlayerProjectGenerator
                 MainLauncher = true,
                 Exported = true,
                 ScreenOrientation = {{GetScreenOrientation(options.ScreenOrientation)}},
-                ConfigurationChanges = ConfigChanges.Orientation |
+                ConfigurationChanges = ConfigChanges.Mcc |
+                    ConfigChanges.Mnc |
+                    ConfigChanges.Locale |
+                    ConfigChanges.LayoutDirection |
+                    ConfigChanges.Touchscreen |
+                    ConfigChanges.Keyboard |
+                    ConfigChanges.KeyboardHidden |
+                    ConfigChanges.Navigation |
+                    ConfigChanges.Orientation |
+                    ConfigChanges.ScreenLayout |
                     ConfigChanges.ScreenSize |
+                    ConfigChanges.SmallestScreenSize |
+                    ConfigChanges.Density |
                     ConfigChanges.UiMode |
-                    ConfigChanges.KeyboardHidden)]
+                    ConfigChanges.FontScale)]
             public sealed class MainActivity : Activity,
                 ISurfaceHolderCallback,
                 Choreographer.IFrameCallback,
@@ -895,6 +906,9 @@ internal static partial class AndroidPlayerProjectGenerator
                     _host = null;
                     _game = null;
                     base.OnDestroy();
+                    // The managed runtime cannot be unloaded, and Android keeps the process after the Activity
+                    // is gone. The next launch would then start a second game on top of this one.
+                    global::Android.OS.Process.KillProcess(global::Android.OS.Process.MyPid());
                 }
 
                 public void SurfaceCreated(ISurfaceHolder holder)

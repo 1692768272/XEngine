@@ -154,6 +154,9 @@ public final class MainActivity extends Activity implements
         XEngineNativeBridge.setHostUiCallbacks(null);
         activeSurface = null;
         super.onDestroy();
+        // The managed runtime cannot be unloaded, and Android keeps the process after the Activity is gone.
+        // The next launch would then start a second game on top of this one.
+        android.os.Process.killProcess(android.os.Process.myPid());
     }
 
     @Override

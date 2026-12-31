@@ -316,7 +316,7 @@ internal static class AndroidNativeAotProjectGenerator
             new XAttribute(android + "name", options.ApplicationId + ".MainActivity"),
             new XAttribute(android + "exported", "true"),
             new XAttribute(android + "launchMode", "singleTask"),
-            new XAttribute(android + "configChanges", "orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density"),
+            new XAttribute(android + "configChanges", "mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|fontScale|fontWeightAdjustment|colorMode"),
             new XElement(
                 "intent-filter",
                 new XElement("action", new XAttribute(android + "name", "android.intent.action.MAIN")),
