@@ -135,6 +135,24 @@ Copyright (c) Thorben Linneweber and contributors
 
 ---
 
+## bepuphysics2
+
+- **Source**: https://github.com/bepu/bepuphysics2
+- **Consumed as**: vendored, modified source of its `BepuUtilities` and `BepuPhysics` projects (`Packages/com.xengine.physics.bepu2/ThirdParty/BepuPhysics2/`). Compiled only in projects that install the optional package `com.xengine.physics.bepu2`; the engine itself does not reference it.
+- **Vendored at**: commit `29ed4668` (`2.5.0-beta.24`)
+- **License**: Apache License 2.0 (SPDX: `Apache-2.0`)
+- **Used for**: The optional second 3D physics backend. Every modified file says so in its first line; the changes are listed in `Packages/com.xengine.physics.bepu2/ThirdParty/BepuPhysics2/PATCHES.md`.
+
+### bepuphysics2 copyright
+
+```
+Copyright (c) Bepu Entertainment LLC (Ross Nordby)
+```
+
+Full license text: `Packages/com.xengine.physics.bepu2/ThirdParty/BepuPhysics2/LICENSE.md`. Upstream ships no NOTICE file.
+
+---
+
 ## RectpackSharp
 
 - **Source**: https://github.com/ThomasMiz/RectpackSharp
