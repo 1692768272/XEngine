@@ -7,6 +7,9 @@ import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.content.res.AssetManager;
 import android.content.res.Resources;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
 import android.view.Surface;
 import android.view.WindowManager;
 
@@ -24,6 +27,15 @@ public final class XEngineNativeBridge {
     private static volatile HostUiCallbacks hostUiCallbacks;
 
     static {
+        // The runtime sizes the space for new objects from the CPU cache it detects, about 2 MB on a
+        // phone. A frame that allocates 100 KB fills that every 20 frames, and each collection stops the
+        // game for several milliseconds, long enough to miss a refresh. 16 MB (hexadecimal) makes
+        // collections rare. Must be set before the runtime starts.
+        try {
+            Os.setenv("DOTNET_GCgen0size", "1000000", false);
+        } catch (ErrnoException exception) {
+            Log.w("XEngine", "Could not set the collector budget", exception);
+        }
         System.loadLibrary("xengine_player");
         System.loadLibrary("xengine_host");
     }
