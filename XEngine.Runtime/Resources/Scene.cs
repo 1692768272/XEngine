@@ -231,6 +231,8 @@ public class Scene : EngineObject, ISerializationCallbackReceiver
     // Physics/Physics2D property creates the world; an untouched world skips stepping entirely.
     private PhysicsWorld? _physics;
     private PhysicsWorld2D? _physics2D;
+    // Only this instance refers to them: package types must become collectible once the scene is disposed.
+    private List<ISceneSimulation>? _simulations;
 
     [SerializeIgnore]
     private ScenePhysicsSettings? _physicsSettings;
@@ -270,6 +272,41 @@ public class Scene : EngineObject, ISerializationCallbackReceiver
             }
             return _physics2D;
         }
+    }
+
+    internal List<ISceneSimulation>? Simulations => _simulations;
+
+    /// <summary>The built-in 3D world if something asked for it already. Reading this does not create it.</summary>
+    internal PhysicsWorld? ExistingPhysics => _physics;
+
+    /// <summary>The project's physics settings, or null in a scene that never got any.</summary>
+    internal ScenePhysicsSettings? PhysicsSettings => _physicsSettings;
+
+    /// <summary>
+    /// The scene's simulation of type <typeparamref name="T"/>, created and attached on first use. The scene steps
+    /// it in <see cref="FixedUpdate"/> after the built-in physics worlds and disposes it with itself.
+    /// </summary>
+    public T GetOrCreateSimulation<T>() where T : class, ISceneSimulation, new()
+    {
+        T? simulation = GetSimulation<T>();
+        if (simulation != null) return simulation;
+
+        EnsureNotDisposed();
+        simulation = new T();
+        simulation.Attach(this);
+        (_simulations ??= []).Add(simulation);
+        return simulation;
+    }
+
+    /// <summary>
+    /// The scene's simulation of type <typeparamref name="T"/>, or null when none was created or the scene is
+    /// disposed, so components can call this during their teardown.
+    /// </summary>
+    public T? GetSimulation<T>() where T : class, ISceneSimulation
+    {
+        for (int i = 0; _simulations != null && i < _simulations.Count; i++)
+            if (_simulations[i] is T simulation) return simulation;
+        return null;
     }
 
     [SerializeIgnore]
@@ -1083,6 +1120,11 @@ public class Scene : EngineObject, ISerializationCallbackReceiver
         // Clear the physics worlds
         _physics?.Clear();
         _physics2D?.Clear();
+        List<ISceneSimulation>? simulations = _simulations;
+        _simulations = null;
+        for (int i = 0; simulations != null && i < simulations.Count; i++)
+            try { simulations[i].Dispose(); }
+            catch (Exception ex) { Debug.LogError($"[{simulations[i].GetType().Name}] Dispose threw: {ex.Message}\n{ex.StackTrace}"); }
         _physicsSettings = null;
 
         // Dispose all GameObjects which will also remove them from the scene. Dispose() (not the raw
@@ -1284,6 +1326,14 @@ public class Scene : EngineObject, ISerializationCallbackReceiver
             try { _physics2D.Update(); }
         catch (Exception ex) { Debug.LogError($"[Physics2D] Step threw and was skipped this frame: {ex.Message}\n{ex.StackTrace}"); }
 
+        // Read again on every pass: a step can add a simulation, or load another scene and dispose this one.
+        for (int i = 0; _simulations != null && i < _simulations.Count; i++)
+        {
+            ISceneSimulation simulation = _simulations[i];
+            try { simulation.Step(); }
+            catch (Exception ex) { Debug.LogError($"[{simulation.GetType().Name}] Step threw and was skipped this frame: {ex.Message}\n{ex.StackTrace}"); }
+        }
+
         // Same mid-step disposal hazard as Update: a fixed-step callback can load a scene.
         if (IsDisposed) return;
         _componentRegistry.RunFixedUpdate();
@@ -1365,6 +1415,17 @@ public class Scene : EngineObject, ISerializationCallbackReceiver
         if (IsDisposed) return;
 
         Flush();
+    }
+
+    /// <summary>Editor overlay pass of the scene's simulations.</summary>
+    internal void DrawSimulationDebug()
+    {
+        for (int i = 0; _simulations != null && i < _simulations.Count; i++)
+        {
+            ISceneSimulation simulation = _simulations[i];
+            try { simulation.DrawDebug(); }
+            catch (Exception ex) { Debug.LogError($"[{simulation.GetType().Name}] DrawDebug threw: {ex.Message}\n{ex.StackTrace}"); }
+        }
     }
 
     /// <summary>

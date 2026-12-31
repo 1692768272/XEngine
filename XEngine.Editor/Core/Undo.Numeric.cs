@@ -214,11 +214,13 @@ public static partial class Undo
     {
         private readonly MonoBehaviour _target;
         private readonly ComponentNumericDelta _delta;
+        private readonly string _description;
         internal bool Active { get; private set; } = true;
 
-        internal ComponentDrag(MonoBehaviour target)
+        internal ComponentDrag(MonoBehaviour target, string description = "Edit Collider")
         {
             _target = target;
+            _description = description;
             _delta = new(target);
             _delta.CaptureBefore();
             TrackAssetEdit(this);
@@ -244,7 +246,7 @@ public static partial class Undo
             if (cancel) _delta.Cancel();
             else if (!Application.IsPlaying)
             {
-                PushStep(new UndoStep("Edit Collider", [_delta.Record()]));
+                PushStep(new UndoStep(_description, [_delta.Record()]));
                 EditorSceneManager.MarkDirty();
                 _delta.Notify(CurrentProvenance);
             }

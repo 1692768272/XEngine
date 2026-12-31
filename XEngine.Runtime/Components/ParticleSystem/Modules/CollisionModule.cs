@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 
+using XEngine.Runtime.Resources;
 using XEngine.Vector;
 
 namespace XEngine.Runtime.ParticleSystem.Modules;
@@ -70,7 +71,7 @@ public class CollisionModule : ParticleSystemModule
     /// <summary>
     /// Updates all particles with collision detection (called from ParticleSystemComponent).
     /// </summary>
-    public void UpdateCollisions(List<Particle> particles, PhysicsWorld physics, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
+    public void UpdateCollisions(List<Particle> particles, Scene? scene, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
     {
         // rpgvfx: seeds of particles that collided this frame (sub-emitter collision trigger).
         // Cleared every call, including the disabled/empty early-out, so stale seeds never leak.
@@ -84,7 +85,7 @@ public class CollisionModule : ParticleSystemModule
         }
         else if (Mode == CollisionMode.World)
         {
-            UpdateWorldCollisions(particles, physics, deltaTime, particleSystemTransform, simulationSpace);
+            UpdateWorldCollisions(particles, scene, deltaTime, particleSystemTransform, simulationSpace);
         }
     }
 
@@ -167,9 +168,9 @@ public class CollisionModule : ParticleSystemModule
         }
     }
 
-    private void UpdateWorldCollisions(List<Particle> particles, PhysicsWorld physics, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
+    private void UpdateWorldCollisions(List<Particle> particles, Scene? scene, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
     {
-        if (physics == null)
+        if (scene == null)
             return;
 
         _voxelGrid.Clear();
@@ -178,30 +179,30 @@ public class CollisionModule : ParticleSystemModule
         switch (Quality)
         {
             case CollisionQuality.High:
-                UpdateWorldCollisions_High(particles, physics, deltaTime, particleSystemTransform, simulationSpace);
+                UpdateWorldCollisions_High(particles, scene, deltaTime, particleSystemTransform, simulationSpace);
                 break;
             case CollisionQuality.Medium:
-                UpdateWorldCollisions_Medium(particles, physics, deltaTime, particleSystemTransform, simulationSpace);
+                UpdateWorldCollisions_Medium(particles, scene, deltaTime, particleSystemTransform, simulationSpace);
                 break;
             case CollisionQuality.Low:
-                UpdateWorldCollisions_Low(particles, physics, deltaTime, particleSystemTransform, simulationSpace);
+                UpdateWorldCollisions_Low(particles, scene, deltaTime, particleSystemTransform, simulationSpace);
                 break;
         }
     }
 
     // High quality: Check every particle
-    private void UpdateWorldCollisions_High(List<Particle> particles, PhysicsWorld physics, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
+    private void UpdateWorldCollisions_High(List<Particle> particles, Scene? scene, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
     {
         for (int i = 0; i < particles.Count; i++)
         {
             var particle = particles[i];
-            CheckAndResolveCollision(ref particle, physics, deltaTime, particleSystemTransform, simulationSpace);
+            CheckAndResolveCollision(ref particle, scene, deltaTime, particleSystemTransform, simulationSpace);
             particles[i] = particle;
         }
     }
 
     // Medium quality: Voxelize and check representative particles
-    private void UpdateWorldCollisions_Medium(List<Particle> particles, PhysicsWorld physics, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
+    private void UpdateWorldCollisions_Medium(List<Particle> particles, Scene? scene, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
     {
         // Build voxel grid
         for (int i = 0; i < particles.Count; i++)
@@ -224,7 +225,7 @@ public class CollisionModule : ParticleSystemModule
             // Check first particle in voxel
             int representativeIndex = particleIndices[0];
             var testParticle = particles[representativeIndex];
-            bool hadCollision = CheckAndResolveCollision(ref testParticle, physics, deltaTime, particleSystemTransform, simulationSpace);
+            bool hadCollision = CheckAndResolveCollision(ref testParticle, scene, deltaTime, particleSystemTransform, simulationSpace);
             particles[representativeIndex] = testParticle;
 
             // Apply same collision response to other particles in voxel
@@ -251,7 +252,7 @@ public class CollisionModule : ParticleSystemModule
     }
 
     // Low quality: Aggressive voxelization, check even fewer particles
-    private void UpdateWorldCollisions_Low(List<Particle> particles, PhysicsWorld physics, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
+    private void UpdateWorldCollisions_Low(List<Particle> particles, Scene? scene, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
     {
         float largeVoxelSize = VoxelSize * 2.0f;
 
@@ -274,7 +275,7 @@ public class CollisionModule : ParticleSystemModule
             // Only check representative particle
             int representativeIndex = particleIndices[0];
             var testParticle = particles[representativeIndex];
-            bool hadCollision = CheckAndResolveCollision(ref testParticle, physics, deltaTime, particleSystemTransform, simulationSpace);
+            bool hadCollision = CheckAndResolveCollision(ref testParticle, scene, deltaTime, particleSystemTransform, simulationSpace);
             particles[representativeIndex] = testParticle;
 
             // Apply to all if collision detected
@@ -298,7 +299,7 @@ public class CollisionModule : ParticleSystemModule
         }
     }
 
-    private bool CheckAndResolveCollision(ref Particle particle, PhysicsWorld physics, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
+    private bool CheckAndResolveCollision(ref Particle particle, Scene? scene, float deltaTime, Transform particleSystemTransform, SimulationSpace simulationSpace)
     {
         // Transform to world space if needed
         Float3 worldPos = particle.Position;
@@ -322,7 +323,7 @@ public class CollisionModule : ParticleSystemModule
         distance = Maths.Min(distance, MaxCollisionDistance);
 
         // Raycast from current to next position
-        if (physics.Raycast((Float3)currentPos, (Float3)direction, out RaycastHit hit, distance, CollidesWith))
+        if (SceneQueries.Raycast(scene, currentPos, direction, distance, CollidesWith, out SceneSimulationHit hit))
         {
             // Collision detected!
             _collided.Add(particle.RandomSeed);

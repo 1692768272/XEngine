@@ -162,6 +162,7 @@
     <InternalsVisibleTo Include="XEngine.Editor.Test" />
     <InternalsVisibleTo Include="XEngine.Terrain.Editor" />
     <InternalsVisibleTo Include="XEngine.AI.Navigation.Editor" />
+    <InternalsVisibleTo Include="XEngine.Physics.Bepu2.Editor" />
   </ItemGroup>
 
   <ItemGroup>

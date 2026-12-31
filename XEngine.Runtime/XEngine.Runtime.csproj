@@ -104,6 +104,10 @@
     <InternalsVisibleTo Include="XEngine.GpuAnimation.Runtime" />
     <InternalsVisibleTo Include="XEngine.GpuAnimation.Editor" />
     <InternalsVisibleTo Include="XEngine.GpuAnimation.Tests" />
+    <!-- com.xengine.physics.bepu2: mesh collider bakes read the engine-side geometry of non-readable meshes; it also reads
+         the component lists of GameObjects and the scene's physics settings. Not in XEngine.sln: build its Build~ projects. -->
+    <InternalsVisibleTo Include="XEngine.Physics.Bepu2.Runtime" />
+    <InternalsVisibleTo Include="XEngine.Physics.Bepu2.Editor" />
   </ItemGroup>
 
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' AND '$(IsAndroidTarget)' != 'true' AND '$(IsHarmonyOSTarget)' != 'true' AND '$(IsIosTarget)' != 'true' AND '$(IsBrowserTarget)' != 'true' AND '$(IsDesktopPlayerBuild)' != 'true' ">

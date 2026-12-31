@@ -340,7 +340,7 @@ public class ParticleSystemComponent : MonoBehaviour
         // Update collisions (bulk operation for efficiency)
         if (Collision.Enabled)
         {
-            Collision.UpdateCollisions(_particles, GameObject.Scene?.Physics, deltaTime, Transform, SimulationSpace);
+            Collision.UpdateCollisions(_particles, GameObject.Scene, deltaTime, Transform, SimulationSpace);
 
             // rpgvfx: sub-emitter Collision trigger, driven by the collision sink.
             if (SubEmitters.Enabled && SubEmitters.HasTriggers(SubEmitterTrigger.Collision))

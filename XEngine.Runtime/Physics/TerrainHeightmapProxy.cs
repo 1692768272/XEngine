@@ -213,4 +213,14 @@ public interface ITerrainHeightProvider
     /// Gets the height (depth) of the heightmap in grid cells.
     /// </summary>
     int Height { get; }
+
+    /// <summary>
+    /// World position of grid point (0, 0). Only X and Z place the grid; <see cref="TryGetHeight"/> already returns
+    /// world-space heights. Together with <see cref="WorldCellSize"/> this lets a physics package build terrain
+    /// collision from any provider component. Default zero.
+    /// </summary>
+    Float3 WorldOrigin => Float3.Zero;
+
+    /// <summary>World-space distance between neighbouring grid points along X and Z. Default 1.</summary>
+    float WorldCellSize => 1f;
 }

@@ -3902,6 +3902,7 @@ public partial class EditorApplication : Game
                 scene.DrawGizmos();
                 if (PhysicsDebugger.AnyOverlayEnabled)
                     PhysicsDebugger.Draw(scene.Physics);
+                scene.DrawSimulationDebug();
             }
 
             if (Selection.Count > 0)

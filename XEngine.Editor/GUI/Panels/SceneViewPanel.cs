@@ -49,7 +49,7 @@ public class SceneViewPanel : DockPanel, IScriptReloadCleanup
     private float _cameraPreviewContentHeight = CameraPreviewMinimumFrameHeight - CameraPreviewFrameChromeHeight;
 
     private readonly SceneViewSettings _settings = new();
-    private readonly SceneOverlayHost _overlays = new();
+    internal readonly SceneOverlayHost _overlays = new();
     private CameraPreview? _cameraPreview;
     // The preview is a second full pipeline render; without its own schedule it re-rendered on
     // every Scene View frame (editor-camera orbit included, which never changes what the
@@ -160,8 +160,8 @@ public class SceneViewPanel : DockPanel, IScriptReloadCleanup
     internal bool IsAlwaysRefreshActive(bool windowFocused)
         => _settings.AlwaysRefresh && windowFocused;
 
-    public static ISceneViewEditor? ActiveSceneViewEditor { get; private set; }
-    public static GameObject? ActiveSceneViewTarget { get; private set; }
+    public static ISceneViewEditor? ActiveSceneViewEditor { get; internal set; }
+    public static GameObject? ActiveSceneViewTarget { get; internal set; }
 
     internal static void ToggleColliderEditor(MonoBehaviour component)
     {
