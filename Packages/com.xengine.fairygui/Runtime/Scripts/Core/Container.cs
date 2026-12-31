@@ -777,13 +777,8 @@ namespace FairyGUI
             }
         }
 
-        public override void Dispose()
+        protected override void DisposeChildren()
         {
-            if ((_flags & Flags.Disposed) != 0)
-                return;
-
-            base.Dispose();
-
             int count = _children.Count;
             for (int i = count - 1; i >= 0; --i)
             {

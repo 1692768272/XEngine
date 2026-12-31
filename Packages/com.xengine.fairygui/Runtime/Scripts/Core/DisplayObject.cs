@@ -671,7 +671,9 @@ namespace FairyGUI
             }
         }
 
-        public bool isDisposed => (_flags & Flags.Disposed) != 0 || gameObject == null;
+        // XEngine destroys the whole GameObject subtree right away, so an object can lose its GameObject before Dispose is called
+        // (rows waiting in a list pool when the window closes). Such an object must not go back to a shared pool.
+        public bool isDisposed => (_flags & Flags.Disposed) != 0 || gameObject == null || gameObject.IsDisposed;
 
         internal void InternalSetParent(Container? value)
         {
@@ -1230,7 +1232,15 @@ namespace FairyGUI
                 if (paintingGraphics.gameObject != gameObject && !paintingGraphics.gameObject.IsDisposed)
                     paintingGraphics.gameObject.Dispose();
             }
+            DisposeChildren();
             DestroyGameObject();
+        }
+
+        // XEngine destroys a GameObject together with its whole subtree right away, Unity waits for the end of the frame.
+        // Children must therefore be disposed first: a rich text field returns its images to the shared pool here,
+        // and an image whose GameObject is already gone would be handed out again and never show up.
+        protected virtual void DisposeChildren()
+        {
         }
 
         internal void DisplayDisposedWarning()
