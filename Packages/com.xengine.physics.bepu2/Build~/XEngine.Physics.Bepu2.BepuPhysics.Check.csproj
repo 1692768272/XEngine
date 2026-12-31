@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Compiles the vendored BepuPhysics. Settings as in the BepuUtilities project. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>XEngine.Physics.Bepu2.BepuPhysics</AssemblyName>
+    <RootNamespace>BepuPhysics</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <Optimize>true</Optimize>
+    <DefineConstants>XENGINE</DefineConstants>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <NoWarn>$(NoWarn);1573;1591;CA2014</NoWarn>
+    <RunAnalyzers>false</RunAnalyzers>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ThirdParty\BepuPhysics2\BepuPhysics\**\*.cs" />
+    <ProjectReference Include="XEngine.Physics.Bepu2.BepuUtilities.Check.csproj" />
+  </ItemGroup>
+
+</Project>

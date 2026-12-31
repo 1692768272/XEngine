@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Compiles this package's Runtime with the reference set its asmdef declares. The assembly name is the
+    asmdef name, so the engine's InternalsVisibleTo applies. Warnings are not suppressed: this is our code.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>XEngine.Physics.Bepu2.Runtime</AssemblyName>
+    <RootNamespace>XEngine.Bepu2</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Runtime\**\*.cs" />
+    <ProjectReference Include="XEngine.Physics.Bepu2.BepuUtilities.Check.csproj" />
+    <ProjectReference Include="XEngine.Physics.Bepu2.BepuPhysics.Check.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(EngineBinDir)' == ''">
+    <ProjectReference Include="..\..\..\XEngine.Runtime\XEngine.Runtime.csproj" />
+  </ItemGroup>
+
+</Project>

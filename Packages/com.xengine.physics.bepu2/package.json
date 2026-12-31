@@ -1,0 +1,17 @@
+{
+  "name": "com.xengine.physics.bepu2",
+  "version": "0.1.0",
+  "displayName": "Bepu Physics 2",
+  "description": "bepuphysics2 as a second 3D physics backend: rigidbodies, colliders, joints, queries and events with the same component and member names as the built-in physics, in the namespace XEngine.Bepu2, plus an editor converter between the two. Official optional package: listed in Package Manager, not mounted until installed.",
+  "installByDefault": false,
+  "xengine": "0.1.0",
+  "type": "package",
+  "category": "Official",
+  "documentationUrl": "Documentation~/index.md",
+  "changelogUrl": "CHANGELOG.md",
+  "licensesUrl": "LICENSE.md",
+  "supportedPlatforms": ["Windows", "Linux", "MacOS", "Android", "iOS", "HarmonyOS", "Web"],
+  "license": "MIT",
+  "keywords": ["xengine", "physics", "3d", "rigidbody", "collision", "joints", "raycast", "simd", "bepu", "bepuphysics2"],
+  "dependencies": {}
+}

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Compiles the vendored BepuUtilities the way the Editor compiles it: optimized and without DEBUG.
+    DEBUG would enable upstream's validation asserts, which terminate the process when they fire.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>XEngine.Physics.Bepu2.BepuUtilities</AssemblyName>
+    <RootNamespace>BepuUtilities</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>disable</Nullable>
+    <Optimize>true</Optimize>
+    <DefineConstants>XENGINE</DefineConstants>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <!-- Same list as upstream. -->
+    <NoWarn>$(NoWarn);1573;1591;CA2014</NoWarn>
+    <RunAnalyzers>false</RunAnalyzers>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\ThirdParty\BepuPhysics2\BepuUtilities\**\*.cs" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,12 @@
+{
+  "name": "XEngine.Physics.Bepu2.Runtime",
+  "references": ["XEngine.Runtime", "XEngine.Physics.Bepu2.BepuUtilities", "XEngine.Physics.Bepu2.BepuPhysics"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "autoReferenced": true,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "defineConstraints": [],
+  "noEngineReferences": false
+}

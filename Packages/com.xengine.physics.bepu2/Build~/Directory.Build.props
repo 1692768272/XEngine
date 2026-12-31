@@ -1,0 +1,32 @@
+<Project>
+
+  <!--
+    Imported before the SDK, so obj/ and bin/ land outside the package. The Editor build copies
+    Packages/com.xengine.*/**/* into its output verbatim; build artefacts left inside the package would
+    ride along into the Editor distribution and into every project that installs this package.
+    /Build/ is already gitignored.
+
+    -p:PackageCheckRoot=<dir>  puts the output somewhere else, so several checks can run at the same time.
+    -p:EngineBinDir=<dir>      references the engine assemblies in <dir> (a built Editor folder) instead of
+                               building XEngine.Runtime / XEngine.Editor, whose own obj/ is shared.
+  -->
+  <Import Project="..\..\..\Directory.Build.props" />
+
+  <PropertyGroup>
+    <PackageCheckRoot Condition="'$(PackageCheckRoot)' == ''">$(RepoRoot)Build\PackageCheck\</PackageCheckRoot>
+    <BaseIntermediateOutputPath>$([MSBuild]::EnsureTrailingSlash('$(PackageCheckRoot)'))$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <BaseOutputPath>$([MSBuild]::EnsureTrailingSlash('$(PackageCheckRoot)'))$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <XEngineEnableAnalyzers>false</XEngineEnableAnalyzers>
+  </PropertyGroup>
+
+  <!-- Only the managed DLLs of that folder: a native one passed as a reference is a warning (MSB3246). -->
+  <PropertyGroup Condition="'$(EngineBinDir)' != ''">
+    <_EngineBin>$([MSBuild]::EnsureTrailingSlash('$(EngineBinDir)'))</_EngineBin>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EngineBinDir)' != '' AND ($(MSBuildProjectName.EndsWith('.Runtime.Check')) OR $(MSBuildProjectName.EndsWith('.Editor.Check')))">
+    <Reference Include="$(_EngineBin)*.dll" Private="false"
+               Exclude="$(_EngineBin)XEngine.Analyzers.dll;$(_EngineBin)Magick.Native*.dll;$(_EngineBin)WebView2Loader.dll;$(_EngineBin)av*.dll;$(_EngineBin)sw*.dll;$(_EngineBin)dx*.dll;$(_EngineBin)glfw3.dll;$(_EngineBin)miniaudioex.dll;$(_EngineBin)slang*.dll;$(_EngineBin)wgpu_native.dll;$(_EngineBin)xengine_xts.dll" />
+  </ItemGroup>
+
+</Project>

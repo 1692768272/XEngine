@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Compiles this package's Editor assembly. Building this one project pulls in the other three, so it is
+    the single command that verifies the whole package.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>XEngine.Physics.Bepu2.Editor</AssemblyName>
+    <RootNamespace>XEngine.Bepu2.Editor</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <DefineConstants>$(DefineConstants);XENGINE_EDITOR</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Editor\**\*.cs" />
+    <ProjectReference Include="XEngine.Physics.Bepu2.BepuUtilities.Check.csproj" />
+    <ProjectReference Include="XEngine.Physics.Bepu2.BepuPhysics.Check.csproj" />
+    <ProjectReference Include="XEngine.Physics.Bepu2.Runtime.Check.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(EngineBinDir)' == ''">
+    <ProjectReference Include="..\..\..\XEngine.Editor\XEngine.Editor.csproj" />
+    <ProjectReference Include="..\..\..\XEngine.Runtime\XEngine.Runtime.csproj" />
+  </ItemGroup>
+
+</Project>
