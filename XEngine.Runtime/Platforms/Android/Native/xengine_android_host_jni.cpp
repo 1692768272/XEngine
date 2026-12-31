@@ -699,6 +699,46 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* /*reserved*/)
     return JNI_VERSION_1_6;
 }
 
+// The Java VM, for game code that calls Java on its own. The system library that offers
+// JNI_GetCreatedJavaVMs is only open to apps from Android 12.
+JNIEXPORT JavaVM* JNICALL xengine_android_java_vm()
+{
+    return g_host.jvm;
+}
+
+// An int extra of the Intent that opened the game (adb shell am start --ei name value), 0 without one.
+// Android has no command line. Call it from a thread the Java VM knows, such as the game thread.
+JNIEXPORT jint JNICALL xengine_android_launch_int(const char* name)
+{
+    JNIEnv* env = nullptr;
+    if (g_host.jvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK)
+        return 0;
+
+    env->PushLocalFrame(8);
+    jobject activity = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_host.mutex);
+        activity = env->NewLocalRef(g_host.activity_ref);
+    }
+    jint value = 0;
+    if (activity != nullptr) {
+        jmethodID get_intent = env->GetMethodID(
+            env->GetObjectClass(activity), "getIntent", "()Landroid/content/Intent;");
+        jobject intent = env->CallObjectMethod(activity, get_intent);
+        if (intent != nullptr) {
+            jmethodID get_int_extra = env->GetMethodID(
+                env->GetObjectClass(intent), "getIntExtra", "(Ljava/lang/String;I)I");
+            value = env->CallIntMethod(intent, get_int_extra, env->NewStringUTF(name), static_cast<jint>(0));
+        }
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        value = 0;
+    }
+    env->PopLocalFrame(nullptr);
+    return value;
+}
+
 JNIEXPORT jboolean JNICALL Java_com_xengine_android_XEngineNativeBridge_nativeCreate(
     JNIEnv* env,
     jclass /*cls*/,
