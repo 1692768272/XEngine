@@ -373,6 +373,12 @@ public sealed class AudioSource : MonoBehaviour, ISerializable
             return;
         }
 
+        // The native audio library is optional on Android (none is shipped for x86_64). The host has
+        // already reported that audio is unavailable, so the source stays silent instead of throwing
+        // every time it is enabled.
+        if (AudioContext.NativeContext == IntPtr.Zero)
+            return;
+
         // Create sound group
         _soundGroup.pointer = MiniAudioExNative.ma_ex_sound_group_init(AudioContext.NativeContext);
 
