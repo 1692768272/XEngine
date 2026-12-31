@@ -5,6 +5,7 @@ using System;
 
 using XEngine.Echo;
 using XEngine.Runtime;
+using XEngine.Runtime.Resources;
 using XEngine.Vector;
 
 namespace XEngine.CameraRig;
@@ -62,7 +63,7 @@ public sealed class CameraRigCollider : MonoBehaviour
 
         if (_cameraRadius > 0.01f)
         {
-            if (Physics.SphereCast(lookAtTarget, _cameraRadius, direction, desiredDistance, out ShapeCastHit sphereHit, _collideAgainst))
+            if (SceneQueries.SphereCast(Scene.Current, lookAtTarget, _cameraRadius, direction, desiredDistance, _collideAgainst, out SceneSimulationHit sphereHit))
             {
                 float allowed = MathF.Max(sphereHit.Distance - _cameraRadius * 0.25f, _minimumDistanceFromTarget);
                 if (allowed < targetDistance)
@@ -72,7 +73,7 @@ public sealed class CameraRigCollider : MonoBehaviour
                 }
             }
         }
-        else if (Physics.Raycast(lookAtTarget, direction, out RaycastHit hit, desiredDistance, _collideAgainst))
+        else if (SceneQueries.Raycast(Scene.Current, lookAtTarget, direction, desiredDistance, _collideAgainst, out SceneSimulationHit hit))
         {
             float allowed = MathF.Max(hit.Distance - _cameraRadius, _minimumDistanceFromTarget);
             if (allowed < targetDistance)

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2] - 2026-12-31
+
+- `CameraRigCollider` also sees colliders of physics packages that attach a simulation to the scene, not only those of the
+  built-in physics.
+
 ## [0.1.1] - 2026-12-18
 
 - Renamed the package and its API from Cinemachine to Camera Rig (third-party trademark
