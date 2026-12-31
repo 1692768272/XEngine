@@ -2,6 +2,9 @@
 // Licensed under the MIT License. See the LICENSE file in the project root for details.
 // Ported from FairyGUI-unity (MIT License).
 
+using System;
+using XEngine.Runtime;
+
 namespace FairyGUI
 {
     internal class EventBridge
@@ -71,6 +74,13 @@ namespace FairyGUI
                 if (_callback0 != null)
                     _callback0();
             }
+            // Reported here instead of thrown to the caller: touch handling and controller switching dispatch
+            // through this method, and an exception would leave them half done. The finger's touch slot would
+            // stay taken; where every touch gets a new id (browsers), the screen is dead after five errors.
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
             finally
             {
                 _dispatching = false;
@@ -87,6 +97,10 @@ namespace FairyGUI
             try
             {
                 _captureCallback(context);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
             }
             finally
             {

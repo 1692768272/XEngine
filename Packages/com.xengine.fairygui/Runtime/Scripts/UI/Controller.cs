@@ -72,14 +72,18 @@ namespace FairyGUI
                         throw new IndexOutOfRangeException("" + value);
 
                     changing = true;
+                    try
+                    {
+                        _previousIndex = _selectedIndex;
+                        _selectedIndex = value;
+                        parent.ApplyController(this);
 
-                    _previousIndex = _selectedIndex;
-                    _selectedIndex = value;
-                    parent.ApplyController(this);
-
-                    DispatchEvent("onChanged", null);
-
-                    changing = false;
+                        DispatchEvent("onChanged", null);
+                    }
+                    finally
+                    {
+                        changing = false;
+                    }
                 }
             }
         }
@@ -97,10 +101,16 @@ namespace FairyGUI
                     throw new IndexOutOfRangeException("" + value);
 
                 changing = true;
-                _previousIndex = _selectedIndex;
-                _selectedIndex = value;
-                parent.ApplyController(this);
-                changing = false;
+                try
+                {
+                    _previousIndex = _selectedIndex;
+                    _selectedIndex = value;
+                    parent.ApplyController(this);
+                }
+                finally
+                {
+                    changing = false;
+                }
             }
         }
 
