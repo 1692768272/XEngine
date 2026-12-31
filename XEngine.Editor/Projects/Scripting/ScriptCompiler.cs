@@ -67,10 +67,12 @@ public static class ScriptCompiler
     public static CompileResult CompileAll(Project project, Action<CompileProgress>? onProgress = null)
         => CompileAllCore(project, onProgress, null);
 
-    internal static CompileResult CompileForPlayer(Project project, BuildProgress? progress)
-        => CompileAllCore(project, null, progress);
+    /// <param name="embedSymbols">Puts the debug information inside each assembly instead of a .pdb next to it.</param>
+    internal static CompileResult CompileForPlayer(Project project, BuildProgress? progress, bool embedSymbols = false)
+        => CompileAllCore(project, null, progress, embedSymbols);
 
-    private static CompileResult CompileAllCore(Project project, Action<CompileProgress>? onProgress, BuildProgress? progress)
+    private static CompileResult CompileAllCore(
+        Project project, Action<CompileProgress>? onProgress, BuildProgress? progress, bool embedSymbols = false)
     {
         var (units, error) = BuildPlan(project);
         if (error != null)
@@ -116,7 +118,10 @@ public static class ScriptCompiler
             Runtime.Debug.Log($"[ScriptCompiler] Compiling {unit.Name} ({unit.Scripts.Count} scripts): {reason}");
             DateTime startedUtc = DateTime.UtcNow;
             string inputs = ComputeInputStamp(project, unit); // before compiling: later edits count as changes
-            var result = RunDotnetCommand($"build \"{unit.CsprojPath}\" --configuration Release -t:Rebuild", project.RootPath, progress);
+            string arguments = $"build \"{unit.CsprojPath}\" --configuration Release -t:Rebuild";
+            if (embedSymbols)
+                arguments += " -p:DebugType=embedded";
+            var result = RunDotnetCommand(arguments, project.RootPath, progress);
             output.AppendLine(result.stdout);
             if (!string.IsNullOrEmpty(result.stderr))
                 errors.AppendLine(result.stderr);

@@ -107,10 +107,13 @@ public class DesktopBuildPipeline : BuildPipeline
             ResolvedBuildOptions options = context.Options;
             DesktopBuildOutput output = DesktopBuildOutput.Resolve(context);
             string outputDirectory = output.Folder;
+            bool isSingleFile = desktopProfile.IsSingleFile;
+            bool stripDebugSymbols = options.Config == BuildConfiguration.Release && desktopProfile.StripDebugSymbolsInRelease;
 
             // 0. Compile user scripts (all user assemblies: default + asmdef-defined).
             progress?.Log("Compiling scripts...", 0.03f);
-            var compileResult = ScriptCompiler.CompileForPlayer(project, progress);
+            var compileResult = ScriptCompiler.CompileForPlayer(project, progress,
+                embedSymbols: isSingleFile && !stripDebugSymbols);
             if (!compileResult.Success)
                 return new BuildResult { Success = false, Errors = $"Script compilation failed:\n{compileResult.Errors}" };
             progress?.Log("Scripts compiled successfully.");
@@ -209,7 +212,6 @@ public class DesktopBuildPipeline : BuildPipeline
                 collection.AllAssets,
                 project,
                 buildAssemblies);
-            bool stripDebugSymbols = options.Config == BuildConfiguration.Release && desktopProfile.StripDebugSymbolsInRelease;
             progress?.Log(
                 $"[Build] Desktop features: backends={targetBackends} (primary={primaryBackend}), " +
                 $"videoCodecs={includeVideoCodecs} ({desktopProfile.VideoCodecs}), stripSymbols={stripDebugSymbols}.",
@@ -315,7 +317,6 @@ public class DesktopBuildPipeline : BuildPipeline
                     embeddedAssetPaths.Add(f);
             }
 
-            bool isSingleFile = desktopProfile.IsSingleFile;
             bool emitPlayerRoots = isNativeAot || desktopProfile.PublishTrimmed;
 
             string engineLocation = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!;
@@ -389,9 +390,9 @@ public class DesktopBuildPipeline : BuildPipeline
                 ValidateNativeAotOutput(outputDirectory, project.Name, desktopProfile.Platform);
 
             // 4b. Copy pre-compiled user game assemblies (default + asmdef) into the output root.
-            // NativeAOT links user assemblies directly into the native executable at publish time.
+            // NativeAOT and single-file publishing already put them inside the executable.
             var userAssemblyFiles = new List<string>();
-            if (!isNativeAot)
+            if (!isNativeAot && !isSingleFile)
             {
                 foreach (var asm in buildAssemblies)
                 {
@@ -936,9 +937,13 @@ public class DesktopBuildPipeline : BuildPipeline
                     // Load user game script assemblies (default + asmdef-defined) in dependency order.
                     foreach (var __asmName in new string[] { {{gameAssembliesLiteral}} })
                     {
+                        #if XENGINE_DESKTOP_SINGLEFILE
+                        Assembly.Load(__asmName);
+                        #else
                         string __asmPath = Path.Combine(XEngine.Runtime.Application.DataPath, __asmName + ".dll");
                         if (File.Exists(__asmPath))
                             Assembly.LoadFrom(__asmPath);
+                        #endif
                     }
                     #if XENGINE_DESKTOP_ROOTS
                     XEngine.Generated.Desktop.XEnginePlayerRoots.Preserve();
@@ -972,6 +977,21 @@ public class DesktopBuildPipeline : BuildPipeline
             """);
     }
 
+    // Shown in the executable's file properties and, on Windows, in Task Manager.
+    private static void AppendPlayerIdentity(StringBuilder sb)
+    {
+        GeneralSettings? general = null;
+        try { general = EditorRegistries.GetSettings<GeneralSettings>(); } catch { }
+        if (!string.IsNullOrWhiteSpace(general?.ProductName))
+        {
+            string product = System.Security.SecurityElement.Escape(general.ProductName);
+            sb.AppendLine($"    <Product>{product}</Product>");
+            sb.AppendLine($"    <AssemblyTitle>{product}</AssemblyTitle>");
+        }
+        if (!string.IsNullOrWhiteSpace(general?.CompanyName))
+            sb.AppendLine($"    <Company>{System.Security.SecurityElement.Escape(general.CompanyName)}</Company>");
+    }
+
     internal void GeneratePlayerCsproj(
         Project project,
         BuildSettings settings,
@@ -1003,6 +1023,8 @@ public class DesktopBuildPipeline : BuildPipeline
         var extraDefines = new StringBuilder();
         if (isNativeAot)
             extraDefines.Append(";XENGINE_DESKTOP_NATIVEAOT");
+        if (isSingleFile)
+            extraDefines.Append(";XENGINE_DESKTOP_SINGLEFILE");
         if (includeGeneratedRoots)
             extraDefines.Append(";XENGINE_DESKTOP_ROOTS");
 
@@ -1016,6 +1038,7 @@ public class DesktopBuildPipeline : BuildPipeline
         sb.AppendLine("    <Nullable>enable</Nullable>");
         sb.AppendLine("    <XEngineEnableAnalyzers>false</XEngineEnableAnalyzers>");
         sb.AppendLine($"    <AssemblyName>{project.Name}</AssemblyName>");
+        AppendPlayerIdentity(sb);
         sb.AppendLine($"    <DefineConstants>XENGINE;{versionDefine};{platformDefines}{extraDefines}</DefineConstants>"); // NO XENGINE_EDITOR
         sb.AppendLine($"    <RuntimeIdentifier>{desktopProfile.RuntimeIdentifier}</RuntimeIdentifier>");
         sb.AppendLine("    <ApplicationIcon>xengine.ico</ApplicationIcon>");
@@ -1058,6 +1081,9 @@ public class DesktopBuildPipeline : BuildPipeline
                 sb.AppendLine("    <PublishSingleFile>true</PublishSingleFile>");
                 sb.AppendLine("    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>");
                 sb.AppendLine("    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>");
+                // Stack traces then keep their line numbers without the .pdb files next to the executable.
+                if (!stripDebugSymbols)
+                    sb.AppendLine("    <DebugType>embedded</DebugType>");
             }
             if (desktopProfile.InvariantGlobalization)
                 sb.AppendLine("    <InvariantGlobalization>true</InvariantGlobalization>");
@@ -1135,7 +1161,7 @@ public class DesktopBuildPipeline : BuildPipeline
             sb.AppendLine("    </Reference>");
         }
 
-        if (isNativeAot && userAssemblies != null)
+        if ((isNativeAot || isSingleFile) && userAssemblies != null)
         {
             for (int i = 0; i < userAssemblies.Count; i++)
             {
