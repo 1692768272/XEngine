@@ -182,13 +182,13 @@ public static class ShadowAtlas
 #endif
         ;
 
-    internal static float GetProjectedYScale()
+    internal static bool UsesPositiveViewportHeight()
     {
         var device = Graphics.Device;
-        return device != null && UsesPositiveViewportHeight(device.Backend, device.Capabilities.BackendName)
-            ? 0.5f
-            : -0.5f;
+        return device != null && UsesPositiveViewportHeight(device.Backend, device.Capabilities.BackendName);
     }
+
+    internal static float GetProjectedYScale() => UsesPositiveViewportHeight() ? 0.5f : -0.5f;
 
     internal static void ConfigureDepthSampler(Texture2D depthTexture)
     {

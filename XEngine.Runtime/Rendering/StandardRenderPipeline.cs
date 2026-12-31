@@ -2526,7 +2526,7 @@ internal sealed class StandardRenderPipeline : RenderPipeline
                 presentSource = _rtHandles.AllocPresentation((int)css.ViewportWidth, (int)css.ViewportHeight, presentationFormat);
                 presentSource.MainTexture.Srgb = sourceEncoded;
                 Material presentationCopy = RenderPipeline.GetBlitMaterial();
-                presentationCopy.SetFloat("_FlipY", 1f);
+                presentationCopy.SetFloat("_FlipY", CommandBuffer.ResolveRenderTargetCopyFlipY(GraphicsBackend.Vulkan));
                 presentationCopy.SetFloat("_EncodeSrgb", 0f);
                 presentationCopy.SetFloat("_ForceOpaqueAlpha", forceOpaqueAlpha);
                 finalCmd.Blit(colorRT, presentSource, material: presentationCopy);

@@ -40,7 +40,7 @@ public sealed class ColorGradingLutEffect : ImageEffect
         _mat ??= new Material(Shader.LoadDefault(DefaultShader.ColorGradingLut));
         Texture2D? fallback = lutA ?? lutB;
         GraphicsBackend backend = Graphics.BackendDevice?.Backend ?? GraphicsBackend.Null;
-        float flipY = CommandBuffer.ResolveDefaultBlitFlipY(backend);
+        float flipY = CommandBuffer.ResolveRenderTargetCopyFlipY(backend);
         _mat.SetTexture("_LutTexA", lutA ?? fallback!);
         _mat.SetTexture("_LutTexB", lutB ?? fallback!);
         _mat.SetVector("_LutParamsA", LutParams(lutA));
@@ -161,7 +161,7 @@ public sealed class ScreenEffectsEffect : ImageEffect
             _fallbackWhite = Texture2D.LoadDefault(DefaultTexture.White);
 
         GraphicsBackend backend = Graphics.BackendDevice?.Backend ?? GraphicsBackend.Null;
-        float flipY = CommandBuffer.ResolveDefaultBlitFlipY(backend);
+        float flipY = CommandBuffer.ResolveRenderTargetCopyFlipY(backend);
         fade = new Float4(fade.X, fade.Y, fade.Z, flipY);
 
         _mat.SetTexture("_GlitchMask", glitchMask ?? _fallbackWhite!);

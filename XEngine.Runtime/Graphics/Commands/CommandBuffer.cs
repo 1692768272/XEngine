@@ -952,8 +952,10 @@ public sealed class CommandBuffer : IDisposable
             {
                 // Match the fullscreen UV convention to this backend's rasterized rows.
                 // Camera-target presentation uses an explicit policy in the render pipeline.
-                material.SetFloat("_FlipY", ResolveDefaultBlitFlipY(
-                    Graphics.BackendDevice?.Backend ?? GraphicsBackend.Null));
+                GraphicsBackend backend = Graphics.BackendDevice?.Backend ?? GraphicsBackend.Null;
+                material.SetFloat("_FlipY", destination != null && destination.IsValid()
+                    ? ResolveRenderTargetCopyFlipY(backend)
+                    : ResolveDefaultBlitFlipY(backend));
             }
         }
         else if (defaultBlit)
@@ -1009,9 +1011,9 @@ public sealed class CommandBuffer : IDisposable
             GraphicsBackend.OpenGL or GraphicsBackend.WebGL2 => 0f,
             // The fullscreen quad lands its top vertices on the rows where a camera rasterizes
             // the top of the scene, but the shared quad assigns UV.y=1 there. Convert the UVs so
-            // that a copy keeps the camera's rows. Desktop and mobile players, either
-            // viewport-height convention: a copy left at 0f (ScreenEffects, camera-target copies)
-            // inverts the scene next to the UI, which skips those copies.
+            // that a copy keeps the camera's rows. With a positive viewport height the camera's rows are
+            // upside down, and only its last copy, to the screen or to its target texture, turns them.
+            // The copies before that one use ResolveRenderTargetCopyFlipY.
             GraphicsBackend.Vulkan => 1f,
             // Metal textures and CAMetalLayer drawables share the same top-left origin;
             // flipping either an intermediate copy or the final presentation turns the
@@ -1019,6 +1021,14 @@ public sealed class CommandBuffer : IDisposable
             GraphicsBackend.Metal => 0f,
             _ => 1f,
         };
+
+    /// <summary>
+    /// _FlipY for a copy from one render target to another, which must keep its rows. Where Vulkan uses a
+    /// positive viewport height (Mali, Maleoon) the quad already samples the row it lands on. Flipping such
+    /// a copy leaves the scene upside down next to the UI, which is drawn after it.
+    /// </summary>
+    internal static float ResolveRenderTargetCopyFlipY(GraphicsBackend backend) =>
+        ShadowAtlas.UsesPositiveViewportHeight() ? 0f : ResolveDefaultBlitFlipY(backend);
 
     public void Blit(Texture2D source, RenderTexture destination,
                      Material? material = null, int pass = 0)

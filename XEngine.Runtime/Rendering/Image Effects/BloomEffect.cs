@@ -64,7 +64,7 @@ public sealed class BloomEffect : ImageEffect
     internal RenderTexture RenderBloomTexture(CommandBuffer cmd, RenderTexture source, int width, int height, out List<RenderTexture> mipChain)
     {
         _mat ??= new Material(Shader.LoadDefault(DefaultShader.Bloom));
-        _mat.SetFloat("_FlipY", CommandBuffer.ResolveDefaultBlitFlipY(
+        _mat.SetFloat("_FlipY", CommandBuffer.ResolveRenderTargetCopyFlipY(
             Graphics.BackendDevice?.Backend ?? GraphicsBackend.Null));
 
         int w = System.Math.Max(1, width / 2);
