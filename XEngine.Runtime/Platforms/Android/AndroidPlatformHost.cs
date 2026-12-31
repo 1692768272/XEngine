@@ -3,6 +3,7 @@
 
 #if XENGINE_ANDROID
 using System;
+using System.Diagnostics;
 using System.Threading;
 
 using XEngine.Runtime.Backends.Vulkan;
@@ -25,7 +26,9 @@ public readonly record struct AndroidPlatformHostStats(
 public sealed class AndroidPlatformHost : IDisposable
 {
     private const float DefaultDeltaTime = 1f / 60f;
-    private const float MaxDeltaTime = 0.25f;
+    // A hitch or a short stop is made up in one frame, or everything that moves would fall behind real time.
+    // A longer absence is not, or the game would jump ahead by all of it when the player returns.
+    private const float MaxDeltaTime = 2f;
     private static readonly Color s_clearColor = new(0.025f, 0.035f, 0.045f, 1f);
 
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
@@ -37,6 +40,8 @@ public sealed class AndroidPlatformHost : IDisposable
     private AndroidInputCoordinateTransform _inputTransform = AndroidInputCoordinateTransform.Create(1, 1, 1, 1);
     private MobileFramePacer _framePacer;
     private long _lastFrameTimeNanos;
+    private long _lastUpdateTimestamp;
+    private long _pausedAtTicks;
     private long _renderedFrames;
     private int _attachCount;
     private int _detachCount;
@@ -180,6 +185,11 @@ public sealed class AndroidPlatformHost : IDisposable
         VerifyThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
         _resumed = true;
+        // Assets count as used when they are drawn. Without this everything on screen would look idle after a
+        // minute away, be evicted and load again on return.
+        if (_pausedAtTicks != 0)
+            AssetDatabase.AdvanceIdleClockPause(DateTime.UtcNow.Ticks - _pausedAtTicks);
+        _pausedAtTicks = 0;
         _lastFrameTimeNanos = 0;
         _framePacer.Reset();
         _audio.Resume();
@@ -192,11 +202,14 @@ public sealed class AndroidPlatformHost : IDisposable
         if (_disposed)
             return;
         _resumed = false;
+        _pausedAtTicks = DateTime.UtcNow.Ticks;
         _lastFrameTimeNanos = 0;
         _framePacer.Reset();
         _audio.Pause();
         _input.FocusLost();
         PlayerPrefs.SaveSilently();
+        if (Graphics.BackendDevice is VulkanGraphicsDevice vulkan)
+            vulkan.SavePipelineCacheInBackground();
         Window.NotifyFocus(false);
     }
 
@@ -334,12 +347,11 @@ public sealed class AndroidPlatformHost : IDisposable
         if (!_framePacer.ShouldTick(frameTimeNanos, Application.TargetFrameRate))
             return;
 
-        float deltaTime = DefaultDeltaTime;
+        // The first frame after a stop has no refresh before it, so it takes the time since the last update.
+        float deltaTime = MeasureTimeSinceLastUpdate();
         if (_lastFrameTimeNanos > 0 && frameTimeNanos > _lastFrameTimeNanos)
-        {
             deltaTime = (float)((frameTimeNanos - _lastFrameTimeNanos) / 1_000_000_000d);
-            deltaTime = Math.Clamp(deltaTime, 0f, MaxDeltaTime);
-        }
+        deltaTime = Math.Min(deltaTime, MaxDeltaTime);
         _lastFrameTimeNanos = frameTimeNanos;
 
         Graphics.BeginFrame();
@@ -381,6 +393,18 @@ public sealed class AndroidPlatformHost : IDisposable
             Input.PopHandler();
         _disposed = true;
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Real time since the last update, or one nominal frame before the first one.</summary>
+    [HotPath]
+    private float MeasureTimeSinceLastUpdate()
+    {
+        long now = Stopwatch.GetTimestamp();
+        float seconds = _lastUpdateTimestamp == 0
+            ? DefaultDeltaTime
+            : (float)((now - _lastUpdateTimestamp) / (double)Stopwatch.Frequency);
+        _lastUpdateTimestamp = now;
+        return seconds;
     }
 
     [HotPath]

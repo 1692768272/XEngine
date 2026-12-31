@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading.Tasks;
 
 using Silk.NET.Core;
 using Silk.NET.Core.Native;
@@ -76,6 +77,7 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
     private string? _pipelineCachePath;
     private int _pipelineCacheLoadedBytes;
     private int _pipelineCachePersistedBytes;
+    private Task? _pipelineCacheWrite;
     private ExtDebugUtils? _debugUtils;
     private DebugUtilsMessengerEXT _debugMessenger;
 
@@ -4598,27 +4600,74 @@ public sealed unsafe class VulkanGraphicsDevice : IGraphicsDevice, IPipelineWarm
         Debug.Log($"[Vulkan] pipeline-cache initialized bytes={_pipelineCacheLoadedBytes} persistent={_pipelineCachePath}");
     }
 
+    /// <summary>
+    /// Stores the pipelines compiled so far when the app leaves the foreground. A phone usually ends the process
+    /// there instead of shutting the game down, and everything compiled in that run would be compiled again.
+    /// </summary>
+    internal void SavePipelineCacheInBackground()
+    {
+        lock (_gate)
+        {
+            if (!_initialized || _pipelineCacheWrite is { IsCompleted: false })
+                return;
+            // The copy is taken here, where pipelines are created, because not every driver keeps the two apart
+            // across threads. Storage can be slow, so the file is written elsewhere.
+            byte[]? data = ReadChangedPipelineCache();
+            if (data != null)
+                _pipelineCacheWrite = Task.Run(() => WritePipelineCache(data));
+        }
+    }
+
+    /// <summary>Stores the pipeline cache before the device goes away.</summary>
     private void PersistPipelineCache()
     {
+        // Both write the same temporary file.
+        _pipelineCacheWrite?.Wait();
+        byte[]? data = ReadChangedPipelineCache();
+        if (data != null)
+            WritePipelineCache(data);
+    }
+
+    /// <summary>
+    /// Copies the pipeline cache out of the driver. Returns null when there is nothing new: the cache only ever
+    /// grows, so the size tells whether it still matches the file.
+    /// </summary>
+    private byte[]? ReadChangedPipelineCache()
+    {
         if (_deviceLoss.IsLost || _pipelineCache.Handle == 0 || string.IsNullOrWhiteSpace(_pipelineCachePath))
-            return;
+            return null;
         try
         {
             nuint size = 0;
             Check(_vk.GetPipelineCacheData(_device, _pipelineCache, ref size, null),
                 "vkGetPipelineCacheData(size)");
-            if (size == 0 || size > int.MaxValue)
-                return;
+            int storedBytes = _pipelineCachePersistedBytes > 0 ? _pipelineCachePersistedBytes : _pipelineCacheLoadedBytes;
+            if (size == 0 || size > int.MaxValue || (int)size == storedBytes)
+                return null;
 
             byte[] data = new byte[(int)size];
             fixed (byte* dataPointer = data)
                 Check(_vk.GetPipelineCacheData(_device, _pipelineCache, ref size, dataPointer),
                     "vkGetPipelineCacheData");
+            return data;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning($"[Vulkan] pipeline cache read failed: {exception.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Writes the pipeline cache next to the old file and swaps them, so a killed process never leaves half a file.</summary>
+    private void WritePipelineCache(byte[] data)
+    {
+        try
+        {
             string directory = Path.GetDirectoryName(_pipelineCachePath)!;
             Directory.CreateDirectory(directory);
             string temporaryPath = _pipelineCachePath + ".tmp";
             File.WriteAllBytes(temporaryPath, data);
-            File.Move(temporaryPath, _pipelineCachePath, overwrite: true);
+            File.Move(temporaryPath, _pipelineCachePath!, overwrite: true);
             _pipelineCachePersistedBytes = data.Length;
             Debug.Log($"[Vulkan] pipeline-cache persisted bytes={_pipelineCachePersistedBytes}");
         }

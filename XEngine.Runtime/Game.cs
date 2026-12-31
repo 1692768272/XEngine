@@ -114,7 +114,7 @@ public abstract class Game
 
     public void Run(string title, int width, int height)
     {
-        ConfigureLoop(title, width, height, initializeAudio: true);
+        ConfigureLoop(title, width, height, platformDriven: false);
         Window.Start();
     }
 
@@ -145,7 +145,7 @@ public abstract class Game
     /// </summary>
     public void InitializePlatformHost(string title, int width, int height)
     {
-        ConfigureLoop(title, width, height, initializeAudio: false);
+        ConfigureLoop(title, width, height, platformDriven: true);
     }
 
     /// <summary>Enables bounded direct-IP profiler publishing for this player host.</summary>
@@ -156,7 +156,12 @@ public abstract class Game
         _profilerTelemetryPublisher = new ProfilerTelemetryPublisher(remoteEndpoint);
     }
 
-    private void ConfigureLoop(string title, int width, int height, bool initializeAudio)
+    /// <summary>
+    /// Hooks the game into the window's load, update, render and close events. A platform-driven window is
+    /// called once per display refresh, brings the time between refreshes and sets up audio itself; the
+    /// desktop loop measures its own time.
+    /// </summary>
+    private void ConfigureLoop(string title, int width, int height, bool platformDriven)
     {
         // Invariant culture ensures consistent float parsing (dot decimal separator)
         // across all locales. Without this, embedded .mat/.shader files with "0.5"
@@ -186,7 +191,7 @@ public abstract class Game
 
         Window.Load += () =>
         {
-            if (initializeAudio)
+            if (!platformDriven)
                 AudioContext.Initialize(44100, 2, 2048);
 
             // Renderer projection uses framebuffer (physical) pixels;
@@ -224,6 +229,8 @@ public abstract class Game
 
                 if (_captureOptions?.FixedDeltaSeconds > 0f)
                     time.Update(_captureOptions.FixedDeltaSeconds);
+                else if (platformDriven)
+                    time.UpdateFromHost(delta);
                 else
                     time.Update();
                 Time.TimeStack.Clear();

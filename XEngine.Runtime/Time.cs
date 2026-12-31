@@ -17,7 +17,17 @@ public class TimeData
     public float SmoothUnscaledDeltaTime;
     public float SmoothDeltaTime;
 
+    // How far the totals may stray from the real clock on a host driven by display refreshes. Wider than
+    // the time between a refresh and the update that follows it, so ordinary frames are never corrected.
+    private const double MaxHostClockError = 0.1;
+
     private Stopwatch _stopwatch;
+
+    // Kept in double: after a few hours a float total loses part of every frame it is given.
+    private long _hostTimestamp;
+    private double _hostClockError;
+    private double _hostUnscaledTotal;
+    private double _hostTotal;
 
     public TimeData() { }
 
@@ -30,6 +40,51 @@ public class TimeData
 
     /// <summary>Advances time by an explicit delta for deterministic replay and capture.</summary>
     public void Update(float deltaSeconds) => UpdateFromDelta(deltaSeconds);
+
+    /// <summary>
+    /// Advances time on a host the platform calls once per display refresh.
+    /// </summary>
+    /// <param name="deltaSeconds">Time between the refreshes, capped by the host. Zero or less when it has none.</param>
+    /// <remarks>
+    /// Movement follows the display: <see cref="DeltaTime"/> is exactly <paramref name="deltaSeconds"/>,
+    /// free of the jitter in when the update happens to run. The totals and <see cref="UnscaledDeltaTime"/>
+    /// follow it too, but stay tied to the real clock: whatever the refreshes leave out, such as a pause or
+    /// the part of a long frame the host cut off, is added as soon as it exceeds display latency.
+    /// </remarks>
+    [HotPath]
+    internal void UpdateFromHost(float deltaSeconds)
+    {
+        long now = Stopwatch.GetTimestamp();
+        double elapsed = _hostTimestamp == 0
+            ? Math.Max(deltaSeconds, 0f)
+            : (now - _hostTimestamp) / (double)Stopwatch.Frequency;
+        _hostTimestamp = now;
+
+        float frame = deltaSeconds > 0f ? deltaSeconds : (float)elapsed;
+
+        // Positive while the totals are behind the real clock. Being behind is made up at once; being ahead
+        // is only kept from growing, because time must not run backwards.
+        double error = _hostClockError + elapsed - frame;
+        if (error > MaxHostClockError)
+            error = 0;
+        else if (error < -MaxHostClockError)
+            error = -MaxHostClockError;
+        double advance = elapsed + _hostClockError - error;
+        _hostClockError = error;
+
+        FrameCount++;
+
+        _hostUnscaledTotal += advance;
+        UnscaledDeltaTime = (float)advance;
+        UnscaledTotalTime = (float)_hostUnscaledTotal;
+
+        _hostTotal += advance * TimeScale;
+        DeltaTime = frame * TimeScale;
+        Time = (float)_hostTotal;
+
+        SmoothUnscaledDeltaTime += (frame - SmoothUnscaledDeltaTime) * TimeSmoothFactor;
+        SmoothDeltaTime = SmoothUnscaledDeltaTime * TimeScale;
+    }
 
     private void UpdateFromDelta(float? fixedDeltaSeconds)
     {
