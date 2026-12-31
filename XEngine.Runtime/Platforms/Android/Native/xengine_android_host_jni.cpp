@@ -10,11 +10,15 @@
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
+#include <sched.h>
+#include <unistd.h>
 #include <jni.h>
 #include <vulkan/vulkan.h>
 
+#include <algorithm>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -550,6 +554,56 @@ int32_t ExecuteCommandOnWorker(const HostCommand& cmd)
     return 0;
 }
 
+long ReadCoreValue(int core, const char* file)
+{
+    char path[96];
+    std::snprintf(path, sizeof(path), "/sys/devices/system/cpu/cpu%d/%s", core, file);
+    long value = 0;
+    if (FILE* stream = std::fopen(path, "re")) {
+        if (std::fscanf(stream, "%ld", &value) != 1)
+            value = 0;
+        std::fclose(stream);
+    }
+    return value;
+}
+
+// The cores that have at least half the speed of the fastest one. Empty when the device does not tell.
+cpu_set_t FindFastCores()
+{
+    cpu_set_t cores;
+    CPU_ZERO(&cores);
+    const int count = std::min<int>(static_cast<int>(sysconf(_SC_NPROCESSORS_CONF)), CPU_SETSIZE);
+    // Scheduler capacity, or the top frequency on kernels without one.
+    for (const char* file : {"cpu_capacity", "cpufreq/cpuinfo_max_freq"}) {
+        long fastest = 0;
+        for (int core = 0; core < count; core++)
+            fastest = std::max(fastest, ReadCoreValue(core, file));
+        if (fastest <= 0)
+            continue;
+        for (int core = 0; core < count; core++) {
+            if (ReadCoreValue(core, file) * 2 >= fastest)
+                CPU_SET(core, &cores);
+        }
+        break;
+    }
+    return cores;
+}
+
+// The scheduler sees a game thread that sleeps between frames as a light load and moves it to the small
+// cores, which are up to five times slower: the frame then misses its vsync. Android replaces the affinity
+// whenever the app moves between foreground and background, so this is checked before every frame.
+void KeepPlayerThreadOnFastCores()
+{
+    static const cpu_set_t fast_cores = FindFastCores();
+    cpu_set_t current;
+    if (CPU_COUNT(&fast_cores) == 0 || sched_getaffinity(0, sizeof(current), &current) != 0)
+        return;
+    cpu_set_t current_fast;
+    CPU_AND(&current_fast, &current, &fast_cores);
+    if (!CPU_EQUAL(&current_fast, &current))
+        sched_setaffinity(0, sizeof(fast_cores), &fast_cores);
+}
+
 void PlayerWorkerMain()
 {
     JNIEnv* env = nullptr;
@@ -604,6 +658,7 @@ void PlayerWorkerMain()
                 g_host.sync_cv.notify_all();
             }
         } else if (run_frame) {
+            KeepPlayerThreadOnFastCores();
             if (g_host.player != nullptr && g_host.surface_attached)
                 xengine_android_player_tick(g_host.player, frame_time_nanos);
         }
