@@ -230,9 +230,9 @@ internal static class AndroidNativeAotProjectGenerator
                 <DebuggerSupport Condition="'$(Configuration)' != 'Debug'">false</DebuggerSupport>
                 <StackTraceSupport Condition="'$(Configuration)' != 'Debug'">false</StackTraceSupport>
                 <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
-                <OptimizationPreference>Size</OptimizationPreference>
+                <OptimizationPreference>{{(options.OptimizeForSpeed ? "Speed" : "Size")}}</OptimizationPreference>
                 <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
-                <IlcOptimizationPreference>Size</IlcOptimizationPreference>
+                <IlcOptimizationPreference>{{(options.OptimizeForSpeed ? "Speed" : "Size")}}</IlcOptimizationPreference>
                 <TrimMode>full</TrimMode>
                 <StripSymbols>false</StripSymbols>
               </PropertyGroup>
@@ -331,6 +331,7 @@ internal static class AndroidNativeAotProjectGenerator
             new XAttribute(android + "icon", "@mipmap/ic_launcher"),
             new XAttribute(android + "allowBackup", "false"),
             new XAttribute(android + "extractNativeLibs", "false"),
+            options.Profileable ? new XElement("profileable", new XAttribute(android + "shell", "true")) : null,
             new XAttribute(android + "resizeableActivity", options.ResizableActivity ? "true" : "false"),
             new XAttribute(android + "usesCleartextTraffic", "false"),
             new XAttribute(android + "theme", "@style/Theme.XEngine.Splash"),

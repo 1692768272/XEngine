@@ -207,6 +207,8 @@ public class AndroidBuildPipeline : BuildPipeline
                 AdditionalPermissions = profile.AdditionalPermissions,
                 OutputMode = outputMode,
                 ManagedStripping = profile.ManagedStripping,
+                OptimizeForSpeed = profile.OptimizeForSpeed,
+                Profileable = profile.Profileable,
                 TargetAbis = targetAbis,
                 ToolchainFingerprint = toolchain.Fingerprint,
                 ToolchainLockPath = lockPath,

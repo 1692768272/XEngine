@@ -58,6 +58,18 @@ public class AndroidBuildProfile : PlatformBuildProfile
     // explicitly selects a NativeAOT ABI, without narrowing a CoreCLR multi-ABI build.
     public string NativeAotAbi = string.Empty;
 
+    /// <summary>
+    /// Lets the NativeAOT compiler optimize for speed instead of size, at the cost of a larger native
+    /// library.
+    /// </summary>
+    public bool OptimizeForSpeed;
+
+    /// <summary>
+    /// Allows profilers started from a shell (simpleperf, Perfetto) to inspect this NativeAOT player.
+    /// Needs Android 10 or later. Leave off in packages you publish.
+    /// </summary>
+    public bool Profileable;
+
     internal IReadOnlyList<string> ResolveTargetAbis()
     {
         if (RuntimeBackend != AndroidRuntimeBackend.NativeAOT)
@@ -199,6 +211,17 @@ public class AndroidBuildProfile : PlatformBuildProfile
                 }
             }
         }, separator: false);
+
+        if (RuntimeBackend == AndroidRuntimeBackend.NativeAOT)
+        {
+            EditorGUI.SettingsRow(paper, "and_aot_speed", "Optimize For Speed", () =>
+                Origami.Checkbox(paper, "and_aot_speed_v", OptimizeForSpeed,
+                    value => { OptimizeForSpeed = value; persist(); }).NoLabel().Show(), separator: false);
+
+            EditorGUI.SettingsRow(paper, "and_aot_profileable", "Profileable", () =>
+                Origami.Checkbox(paper, "and_aot_profileable_v", Profileable,
+                    value => { Profileable = value; persist(); }).NoLabel().Show(), separator: false);
+        }
 
         EditorGUI.SettingsRow(paper, "and_minsdk", "Min SDK Version", () =>
             Origami.NumericField<int>(paper, "and_minsdk_v", MinSdkVersion,
@@ -621,6 +644,8 @@ public class AndroidBuildProfile : PlatformBuildProfile
     {
         TargetAbis = ["arm64-v8a"];
         NativeAotAbi = string.Empty;
+        OptimizeForSpeed = false;
+        Profileable = false;
         OutputMode = AndroidOutputMode.ExportProject;
         OutputName = "";
         RuntimeBackend = AndroidRuntimeBackend.CoreCLR;

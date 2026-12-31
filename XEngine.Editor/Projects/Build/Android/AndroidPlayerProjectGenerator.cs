@@ -138,6 +138,10 @@ internal sealed class AndroidPlayerProjectOptions
     public IReadOnlyList<string> AdditionalPermissions { get; init; } = Array.Empty<string>();
     public AndroidOutputMode OutputMode { get; init; } = AndroidOutputMode.ExportProject;
     public AndroidManagedStrippingMode ManagedStripping { get; init; } = AndroidManagedStrippingMode.Disabled;
+    /// <summary>NativeAOT only.</summary>
+    public bool OptimizeForSpeed { get; init; }
+    /// <summary>NativeAOT only.</summary>
+    public bool Profileable { get; init; }
     public IReadOnlyList<string> TargetAbis { get; init; } = ["arm64-v8a"];
     public string ToolchainFingerprint { get; init; } = string.Empty;
     public string? ToolchainLockPath { get; init; }
