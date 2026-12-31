@@ -2542,12 +2542,6 @@ internal static partial class AndroidPlayerProjectGenerator
 
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifest));
         JsonElement entries = document.RootElement.GetProperty("assets");
-        string strippingReportPath = document.RootElement.GetProperty("assetStrippingReport").GetString() ?? string.Empty;
-        if (!IsSafeAssetPath(strippingReportPath))
-            throw new InvalidDataException("Android asset descriptor has an invalid stripping report path.");
-        string strippingReport = Path.Combine(destinationRoot, strippingReportPath.Replace('/', Path.DirectorySeparatorChar));
-        if (!strippingReport.StartsWith(destinationPrefix, PathComparison) || !File.Exists(strippingReport))
-            throw new InvalidDataException("Android asset descriptor references a missing stripping report.");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (JsonElement entry in entries.EnumerateArray())
         {

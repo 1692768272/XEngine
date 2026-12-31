@@ -608,9 +608,10 @@ public class AndroidBuildPipeline : BuildPipeline
         progress?.Log($"Prepared Android texture variant contract ({textureCount} texture(s), {encoderStatus}).", 0.18f);
         WarnWhenTexturesFallBackUncompressed(texturePlan, progress);
 
-        string reportsDirectory = Path.Combine(root, "Reports");
+        // The report lists the path of every asset in the project. It belongs next to the build log,
+        // not in a package that players can open.
         AndroidAssetStrippingReport.Write(
-            Path.Combine(reportsDirectory, AndroidAssetStrippingReport.FileName),
+            Path.Combine(project.LogsPath, AndroidAssetStrippingReport.FileName),
             options.AssetMode.ToString(),
             options.PackagingMode,
             assets,
@@ -690,7 +691,6 @@ public class AndroidBuildPipeline : BuildPipeline
             schemaVersion = 1,
             root = "xengine",
             packagingMode = packagingMode.ToString(),
-            assetStrippingReport = "Reports/" + AndroidAssetStrippingReport.FileName,
             textureVariants = hasTextureVariantManifest ? textureVariantManifest : null,
             assets = entries,
         }, options);

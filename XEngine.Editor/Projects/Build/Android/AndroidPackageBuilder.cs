@@ -670,9 +670,6 @@ internal sealed class AndroidPackageBuilder(IAndroidToolchainProcessRunner? proc
         if (document.RootElement.GetProperty("schemaVersion").GetInt32() != 1)
             throw new InvalidDataException("Unsupported Android asset descriptor schema.");
         JsonElement entries = document.RootElement.GetProperty("assets");
-        string strippingReportPath = document.RootElement.GetProperty("assetStrippingReport").GetString() ?? string.Empty;
-        if (!IsSafeAssetPath(strippingReportPath))
-            throw new InvalidDataException("Android asset descriptor has an invalid stripping report path.");
         string prefix = layout.OutputMode == AndroidOutputMode.Aab
             ? "base/assets/xengine/"
             : "assets/xengine/";
@@ -700,7 +697,6 @@ internal sealed class AndroidPackageBuilder(IAndroidToolchainProcessRunner? proc
 
         if (archive.GetEntry(prefix + "android-assets.json") == null)
             throw new InvalidDataException("Android package is missing android-assets.json.");
-        VerifyAssetStrippingReport(archive, prefix, strippingReportPath, layout.AssetPackagingMode);
     }
 
     private static void VerifyNativeElfEntries(
@@ -1266,9 +1262,6 @@ internal sealed class AndroidPackageBuilder(IAndroidToolchainProcessRunner? proc
         if (document.RootElement.GetProperty("schemaVersion").GetInt32() != 1)
             throw new InvalidDataException("Unsupported Android asset descriptor schema.");
         JsonElement entries = document.RootElement.GetProperty("assets");
-        string strippingReportPath = document.RootElement.GetProperty("assetStrippingReport").GetString() ?? string.Empty;
-        if (!IsSafeAssetPath(strippingReportPath))
-            throw new InvalidDataException("Android asset descriptor has an invalid stripping report path.");
         AndroidOutputMode archiveMode = packageMode ?? layout.OutputMode;
         string prefix = archiveMode == AndroidOutputMode.Aab
             ? "base/assets/xengine/"
@@ -1313,37 +1306,6 @@ internal sealed class AndroidPackageBuilder(IAndroidToolchainProcessRunner? proc
         ZipArchiveEntry? descriptorEntry = archive.GetEntry(prefix + "android-assets.json");
         if (descriptorEntry == null)
             throw new InvalidDataException("Android package is missing android-assets.json.");
-
-        VerifyAssetStrippingReport(archive, prefix, strippingReportPath, layout.AssetPackagingMode);
-    }
-
-    private static void VerifyAssetStrippingReport(
-        ZipArchive archive,
-        string prefix,
-        string reportPath,
-        XEngine.Runtime.AssetPackagingMode packagingMode)
-    {
-        ZipArchiveEntry? reportEntry = archive.GetEntry(prefix + reportPath);
-        if (reportEntry == null)
-            throw new InvalidDataException("Android package is missing the asset stripping report.");
-        using Stream input = reportEntry.Open();
-        using JsonDocument report = JsonDocument.Parse(input);
-        if (report.RootElement.GetProperty("schemaVersion").GetInt32() != 1)
-            throw new InvalidDataException("Unsupported Android asset stripping report schema.");
-        string reportMode = report.RootElement.GetProperty("packagingMode").GetString() ?? string.Empty;
-        if (!string.Equals(reportMode, packagingMode.ToString(), StringComparison.Ordinal))
-        {
-            throw new InvalidDataException(
-                $"Android asset stripping report mode '{reportMode}' does not match '{packagingMode}'.");
-        }
-        if ((packagingMode is XEngine.Runtime.AssetPackagingMode.LooseFiles or
-                XEngine.Runtime.AssetPackagingMode.XEnginePak or
-                XEngine.Runtime.AssetPackagingMode.AssetBundle) &&
-            !report.RootElement.GetProperty("physicalPayloadVerified").GetBoolean())
-        {
-            throw new InvalidDataException(
-                "Android asset stripping report did not verify the physical payload closure.");
-        }
     }
 
     private static bool IsSafeAssetPath(string path)

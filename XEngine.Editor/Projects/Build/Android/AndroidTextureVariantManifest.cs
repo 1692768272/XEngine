@@ -66,7 +66,6 @@ internal static class AndroidTextureVariantManifest
             }
             entries.Add(new TextureEntry(
                 entry.Guid,
-                entry.AssetPath,
                 entry.SourcePayloadBytes,
                 entry.SourcePayloadSha256,
                 shipped?.UncompressedBytes ?? entry.PackagedPayload.LongLength,
@@ -169,7 +168,6 @@ internal static class AndroidTextureVariantManifest
             documents[i] = new
             {
                 guid = entry.Guid.ToString("N"),
-                assetPath = entry.AssetPath,
                 sourcePayloadBytes = entry.SourcePayloadBytes,
                 sourcePayloadSha256 = entry.SourcePayloadSha256,
                 packagedPayloadBytes = entry.PackagedPayloadBytes,
@@ -200,7 +198,6 @@ internal static class AndroidTextureVariantManifest
 
     private sealed record TextureEntry(
         Guid Guid,
-        string AssetPath,
         long SourcePayloadBytes,
         string SourcePayloadSha256,
         long PackagedPayloadBytes,
